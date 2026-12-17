@@ -48,14 +48,20 @@
 <p>拖动进度条，让球尽量贴近拍面。每格约 1/30 秒。画面有多人时，点一下自己的躯干。</p>
 <button class="quiet" hidden id="unpin">清除选人标记</button>
 <fieldset><legend>持拍手</legend><div class="hand"><label><input type="radio" name="hand" value="right" checked><span>右手</span></label><label><input type="radio" name="hand" value="left"><span>左手</span></label></div></fieldset>
-<button id="make" class="btn dark">生成分析视频</button><small>约 40 秒 · 竖屏静音 · 原片仅在本机处理</small></aside>
+<div id="coach" hidden>
+<label class="check"><input type="checkbox" id="coach-choice"><strong>Codex 深度复盘</strong><span>实验版</span></label>
+<div id="coach-detail" hidden>
+<p>服务端会接收原片，向 OpenAI 发送 12 组对照画面和关节数据，生成逐段建议与练习。限 100 MB，消耗服务端配置的 Codex 额度。</p>
+<label class="check"><input type="checkbox" id="consent">我有权使用这段视频，同意发送分析。</label>
+</div></div>
+<button id="make" class="btn dark">生成分析视频</button><small id="spec">约 40 秒 · 竖屏静音 · 原片仅在本机处理</small></aside>
 </div></section>
 <section id="busy" hidden aria-live="polite"><div class="loader"><img src="mark.svg" alt=""><h1 id="status">正在读取视频</h1><progress id="progress" max="100" value="0"></progress><p id="message"></p><button class="quiet" id="cancel">取消</button></div></section>
 <section id="done" hidden>
 <div class="heading"><h1>你的正手分析</h1><button class="quiet reset">分析新视频</button></div>
 <div class="grid result">
 <div class="movie"><video id="output" playsinline controls preload="auto" loop></video></div>
-<aside><div id="who" class="kicker"></div><h2 id="focus"></h2><p id="drill"></p>
+<aside><div id="who" class="kicker"></div><h2 id="focus"></h2><p id="drill"></p><p id="goal" hidden></p>
 <h3>分段回看</h3><div id="chapters"></div>
 <p class="note">数值来自单机位的画面投影。拍摄角度、遮挡会影响结果，无法据此测出实际力量或关节扭矩。</p>
 <a id="save" class="btn dark" download><svg><use href="#download"/></svg><span>下载视频</span></a>
@@ -64,7 +70,7 @@
 </div></section>
 <p id="error" role="alert" hidden></p>
 </main>
-<footer class="wrap"><span><svg><use href="#lock"/></svg>原片仅在你的设备上处理</span><button class="quiet" id="about">分析方法与素材来源</button></footer>
+<footer class="wrap"><span><svg><use href="#lock"/></svg><span id="privacy-note">原片仅在你的设备上处理</span></span><button class="quiet" id="about">分析方法与素材来源</button></footer>
 <dialog id="modal"><div id="info"></div><form method="dialog"><button class="btn dark">知道了</button></form></dialog>
 <template id="guide-text"><h2>让全身始终留在画面里</h2><p>用固定机位横拍，站在球员持拍侧的斜前或斜后方。拍到头顶、双脚和挥拍范围，球员最好占画面高度的一半以上。</p><p>选光线充足的场地，保留一次清晰的正手击球和前后各一秒。建议录制 5 至 15 秒，每秒 30 帧或以上。镜像自拍视频请先翻回原方向。</p><p>选中球碰拍的瞬间，再指定持拍手。可以反复选帧，逐球生成。</p></template>
 <template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点和生成视频。应用不向服务器发送原片、关节点或成片，也不建立个人档案。</p><p>成片包含原视频画面，请先征得出镜人同意。离开页面前记得下载，使用系统分享时由你选择接收方。</p></template>

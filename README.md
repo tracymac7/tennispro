@@ -1,4 +1,68 @@
-# 拍序 RallyLens
+# 拍序 RallyLens · Codex 复盘实验版
+
+本分支从 `main` 的 `6a5cb9a` 切出。[公开网站](https://rallylens-tennis.flourishinglatch16.chatgpt.site) 使用原来的浏览器版，访客无需登录。它与本分支各自运行。
+
+| 入口 | 分析方式 | 视频与数据 | 成片 |
+| --- | --- | --- | --- |
+| 直接托管 `dist/`，或服务端页面默认选项 | 浏览器中的姿态模型和规则 | 全程留在当前设备 | 41 秒，MP4 或 WebM |
+| 运行 `python -m coach`，勾选“Codex 深度复盘”并确认 | FFmpeg、MediaPipe、Codex CLI、Pillow | 原片发到本服务，12 组裁剪对照画面及二维测量数据由 Codex 处理 | 50 秒，静音 H.264 MP4 |
+
+## 试运行服务端版本
+
+推荐 Python 3.12、支持 libx264 的 FFmpeg（包括 ffprobe）、Noto Sans CJK 和支持图片及结构化输出的 [Codex CLI](https://developers.openai.com/codex/noninteractive/)。Linux 可安装 ffmpeg 和 fonts-noto-cjk。也可通过 RALLY_FONT、RALLY_FONT_BOLD 指定中文字库文件，集合字体可另设 RALLY_FONT_INDEX。macOS 会尝试系统苹方。
+
+```sh
+git clone --branch experiment/codex-video-coach https://github.com/tracymac7/tennispro.git
+cd tennispro
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r coach/requirements.txt
+codex login status
+python -m coach.doctor
+python -m coach
+```
+
+若尚未登录，在运行服务的机器上使用 `codex login`。运行目录需要允许 CLI 正常初始化。诊断命令不提交模型任务。不要把令牌、登录文件、视频或私人复盘文案加入 Git。
+
+打开 [本地网页](http://127.0.0.1:8080/)，先点“试用示例”。也可选择自己的正手视频，服务端上限为 100 MB 和两分钟。确认触球时间与持拍手，勾选“Codex 深度复盘”，阅读发送范围并确认。任务成功后可在页面播放、分段回看和保存。只启动普通静态服务器时，页面不会展示服务端入口。
+
+## 处理流程
+
+1. 浏览器保留候选选帧和点击选人。显式选择服务端模式后，页面发送原片和选帧参数。示例直接使用服务端内置素材。
+2. FFprobe 检查时长、尺寸、编码。FFmpeg 从触球前 0.9 秒开始以 30 Hz 取得 49 帧。MediaPipe 在触球帧选中目标后向前、向后关联姿态。识别失败时停止。
+3. 从 12 个采样时刻取真实画面，与裁切后的罗拉示范配对，拼为三张对照图。计算中位数滤波后的膝、肘投影角，肩髋水平间距、肩腕距离和回位偏移。测量缺失用 null 表示，不能报告三维转角、真实力量或力矩。
+4. 以参数数组启动只读、临时的 `codex exec`。通过图片参数传入对照图，标准输入传入固定提示和二维数据。只接收 JSON 分镜，检查字段、文案长度和优先项。模型不能自定义编码命令。校验失败时提示重试，用户也可以自行改选本机分析。
+5. 服务端渲染分屏、标注与建议，使用 FFmpeg 编码 720 × 1080、24 fps 的视频。第 5、14、23、32 秒分别进入屈膝、髋肩、触球和回位，第 41 秒开始本次重点训练。
+
+## 数据和运行边界
+
+- 实验服务默认绑定 127.0.0.1，单进程，最多一项处理中和一项排队中。默认滚动一小时允许六次提交，可设置 RALLY_HOURLY_LIMIT。计数器在进程重启后重置。RALLY_HOST 可添加一个受信任的主机名。
+- 网页通过同源请求提交，凭随机任务令牌读取结果。令牌放在请求头中。完成后删除源文件和帧，浏览器取回成片后请求清除任务，未领取的成片保留约十分钟。取消对正在执行的步骤不是即时的，已开始的模型请求可能计入额度。临时目录清理不涵盖模型提供方的数据处理或进程异常终止的情况。
+- 当前服务适合单机试验。同源校验和进程内限额不能提供公网费用保障。若要给不受信任的访客开放模型调用，请先配置独立的服务凭据、硬预算、反滥用措施和隔离的执行环境，并确认账户适用条件。不要对公网直接暴露个人 CLI 登录环境。
+- GitHub 仓库只包含通用代码、开源组件和带署名的示范素材，用户文件及任务数据不会放进静态目录。
+
+## 验证与批处理
+
+```sh
+node --test tests/*.test.js
+python -m unittest discover -s tests -p 'test_*.py' -v
+RALLY_E2E=1 python -m unittest discover -s tests -p 'test_*.py' -k test_full_pipeline_offline -v
+```
+
+离线集成测试用固定测试文案走真实解码、姿态识别、合成和下载，不使用 Codex。下面两条命令各自会尝试一次真实模型调用，可能消耗额度。
+
+```sh
+RALLY_LIVE_CODEX=1 python -m unittest discover -s tests -p 'test_*.py' -k test_full_pipeline_codex -v
+python -m coach.batch dist/assets/demo.mp4 /tmp/rallylens-demo.mp4 --contact 2.302 --demo
+```
+
+批处理还支持 `--hand left` 及 `--tap 0.65 0.50` 归一化坐标。若操作人员另有经过核对的分镜，`--reviewed-plan` 可以接收符合 `coach/director.py` 中 SCHEMA 的本地 JSON。此模式跳过模型并在成片上标记“审阅样片”，仅命令行支持。HTTP 接口不允许上传分镜或代码。
+
+**验证记录** 真实片段的抽帧、姿态识别、审阅文案合成、接口下载和清理均已通过。当前开发环境的 Codex 运行目录为只读，真实 CLI 集成测试在初始化时报错。需要在有可写运行目录和有效登录的主机上复测。
+
+---
+
+## 原版浏览器功能
 
 在浏览器中把一次网球正手做成 41 秒、720 × 1080 的中文复盘视频。用户选择一段本地训练视频，确认触球时刻和持拍手，再生成分屏慢放、关键帧标记、动作提示和练习建议。支持网页播放、分段跳转、下载和可用设备上的系统分享。
 

@@ -1,9 +1,12 @@
+import {enabled,setup,resetCoach,serverMovie} from './coach.js'
 import {analyse,choose,track,candidates,clamp} from './analysis.js'
 import {render} from './movie.js'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),slider=$('seek'),file=$('file')
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 let sourceURL,resultURL,model,clock=0,running=0,point=null,demo=false,job,nullAt=0
+let selectedClip=null
+setup()
 const padBefore=.901,padAfter=.734
 const constrain=t=>clamp(t,padBefore,v.duration-padAfter)
 function screen(name){
@@ -21,7 +24,7 @@ function stopResult(){
 function reset(){
  running++;job?.abort();stopResult();v.pause();v.removeAttribute('src');v.load()
  if(sourceURL)URL.revokeObjectURL(sourceURL)
- sourceURL=null;file.value='';setPoint(null);screen('home')
+ sourceURL=null;selectedClip=null;file.value='';resetCoach();setPoint(null);screen('home')
 }
 function notice(err){
  $('error').textContent=err.message||'视频处理失败，请换一个视频重试。'
@@ -106,7 +109,7 @@ async function locate(check,signal){
 }
 function loadClip(f){
  if(f&&f.size>500*1024**2){file.value='';notice(Error('文件超过 500 MB，请先裁剪出一次清晰的正手。'));return}
- demo=!f
+ demo=!f;selectedClip=f||null
  task('home',async(check,signal)=>{
   announce('正在读取视频',2,'原片在本机处理。请保持页面打开。')
   const paths=demo?(v.canPlayType('video/mp4; codecs="avc1.42E01E"')?['assets/demo.mp4','assets/demo.webm']:['assets/demo.webm','assets/demo.mp4']):[sourceURL=URL.createObjectURL(f)]
@@ -158,6 +161,11 @@ $('make').onclick=()=>{
  if(Math.abs(nullAt-constrain(nullAt))>.002){notice(Error('这次击球太靠近片头或片尾。触球前请保留 0.9 秒，之后至少留 0.74 秒。'));return}
  const hand=document.querySelector('[name=hand]:checked').value
  task('edit',async(check,signal)=>{
+  if(enabled&&$('coach-choice').checked){
+   const {blob,report}=await serverMovie({file:selectedClip,demo,hand,time:nullAt,point,signal,announce,check})
+   check();await showResult(blob,report,hand,check)
+   return
+  }
   announce('正在加载分析模型',3,'首次分析需要加载约 15 MB 的模型和运行组件。')
   await engine();check()
   const atlas=new Image();atlas.src='assets/rola.webp';await atlas.decode();check()
@@ -190,11 +198,14 @@ async function showResult(blob,report,hand,check){
  $('save').querySelector('span').textContent='下载 '+ext.toUpperCase()+' 视频 · '+(blob.size/1048576).toFixed(1)+' MB'
  $('who').textContent=(demo?'示例':'个人分析')+' / '+(hand==='right'?'右手':'左手')+'正手 · '+nullAt.toFixed(2)+' 秒'
  $('focus').textContent='重点练习 · '+report.top.title
- $('drill').textContent=report.top.drill
+ $('drill').textContent=[report.reason,report.top.drill].filter(Boolean).join(' ')
+ $('goal').hidden=!report.check
+ $('goal').textContent=report.check?'回放自查 · '+report.check:''
+ if(report.label)$('who').textContent=report.label+' · '+nullAt.toFixed(2)+' 秒'
  $('chapters').replaceChildren()
  for(const [j,s] of report.sections.entries()){
   const b=document.createElement('button'),stamp=document.createElement('span')
-  const time=5+j*7.5
+  const time=s.time??(5+j*7.5)
   stamp.textContent='00:'+String(time).padStart(time%1?4:2,'0')
   b.append(s.title,stamp)
   b.onclick=()=>{out.currentTime=time;out.play().catch(()=>{});out.scrollIntoView({block:'center',behavior:'smooth'})}

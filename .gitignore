@@ -7,3 +7,7 @@ test-results/
 *.zip
 *.tar.gz
 upload/
+.venv/
+__pycache__/
+*.pyc
+.coach-tmp/
