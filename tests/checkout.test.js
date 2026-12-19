@@ -89,3 +89,53 @@ test('only a matching confirmed server grant restores the real download and shar
   assert.equal(checkout.allowed(),true)
   assert.equal(element('output').loop,true)
 })
+
+function prepareFixture(t,reply){
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async(path,options)=>{
+    if(path.endsWith('/config'))return Response.json(live)
+    if(path.endsWith('/session'))return Response.json({ok:true})
+    calls.push([path,JSON.parse(options.body).review])
+    return reply(calls.length)
+  })
+  t.mock.timers.enable({apis:['setTimeout']})
+  return calls
+}
+const unavailable=()=>Response.json({error:'unavailable'},{status:503})
+const review='8'.repeat(32)
+test('one transient prepare error recovers with the same ID and no purchase or unlock',async t=>{
+  const calls=prepareFixture(t,n=>n===2?Response.json({state:'insufficient',reference:'order'}):unavailable())
+  await attach({review})
+  await tick()
+  t.mock.timers.tick(1000)
+  await tick()
+  assert.deepEqual(calls,Array(2).fill(['/api/pay/prepare',review]))
+  assert.equal(element('pay-action').textContent,'支付宝购买 ¥1.90')
+  assertLocked()
+  await element('pay-action').onclick()
+  t.mock.timers.tick(1000)
+  await tick()
+  assert.equal(calls.length,3)
+  assert.deepEqual(calls[2],['/api/pay/start',review])
+  assertLocked()
+})
+test('a second failure leaves a manual retry without a download or payment',async t=>{
+  const calls=prepareFixture(t,unavailable)
+  await attach({review})
+  await tick()
+  for(let i=0;i<2;i++){t.mock.timers.tick(1000);await tick()}
+  assert.deepEqual(calls,Array(2).fill(['/api/pay/prepare',review]))
+  assert.equal(element('pay-action').textContent,'重试')
+  assert.match(element('pay-status').textContent,/暂时无法查询可用次数/)
+  assertLocked()
+})
+test('closing the payment window cancels a queued retry',async t=>{
+  const calls=prepareFixture(t,unavailable)
+  await attach({review})
+  await tick()
+  checkout.clear()
+  t.mock.timers.tick(1000)
+  await tick()
+  assert.equal(calls.length,1)
+  assert.equal(element('checkout').open,false)
+})

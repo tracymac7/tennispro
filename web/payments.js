@@ -52,8 +52,12 @@ async function request(action,review){
     body:JSON.stringify(action==='session'?{}:{review}),signal:timeout(30000)
   })
   const body=await response.json()
-  if(!response.ok)throw Error(body.error||'unavailable')
+  if(!response.ok)throw Object.assign(Error(body.error||'unavailable'),{status:response.status})
   return body
+}
+function temporary(e){
+  return e instanceof TypeError || e.name==='TimeoutError' ||
+    (e.message==='unavailable' && [502,503,504].includes(e.status))
 }
 
 // Serialize first use across tabs. The session token stays in an HttpOnly cookie.
@@ -187,7 +191,18 @@ async function submit(op){
     if(tag!==epoch)return
     if(op==='prepare')await ensureGuest()
     if(tag!==epoch)return
-    const result=await request(op,c.record.review)
+    let result
+    try{
+      result=await request(op,c.record.review)
+    }catch(e){
+      // Only retry the initial entitlement lookup, never purchase or redemption.
+      if(op!=='prepare' || !temporary(e))throw e
+      if(tag!==epoch)return
+      status.textContent='查询可用次数时连接中断，正在重试…'
+      await new Promise(resolve=>setTimeout(resolve,650))
+      if(tag!==epoch)return
+      result=await request('prepare',c.record.review)
+    }
     if(tag!==epoch)return
     if(result.reference && !c.record.reference){
       c.record.reference=result.reference
@@ -222,7 +237,8 @@ async function submit(op){
     }else throw Error('pending')
   }catch(e){
     if(tag!==epoch)return
-    status.textContent=messages[e.message]||messages.unavailable
+    status.textContent=op==='prepare' && (temporary(e) || !messages[e.message])?
+      '暂时无法查询可用次数，请稍后重试。':messages[e.message]||messages.unavailable
     if(['plan','link','expired','review','owner','session','access'].includes(e.message))hideCode()
     if(e.message==='missing'){
       status.textContent='没有查到这条视频的解锁记录。已付款请保留订单编号，不要重复购买。'
