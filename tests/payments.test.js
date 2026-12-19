@@ -15,7 +15,7 @@ function harness(opts={}){
   const calls=[], buys=new Map(), spent=new Map()
   const balance={value:0}
   const choice={...sku,...opts.sku}
-  let next=0
+  const browsers=new Map()
   const fake=async (url,init)=>{
     const path=url.split('/api/pay/v1')[1],body=init.body?JSON.parse(init.body):{}
     assert.equal(url,'https://ai6666.com/opcpay/api/pay/v1'+path)
@@ -53,17 +53,25 @@ function harness(opts={}){
   }
   // Mock the network boundary. All paths, request formats and headers come from the real SDK.
   mock.method(globalThis,'fetch',fake)
-  async function post(action,review=first,user='',extra={},withOrigin=origin){
-    const headers={origin:withOrigin,'content-type':'application/json',cookie:'__Host-rl-checkout='+first+second}
-    if(user)Object.assign(headers,{'oai-authenticated-user-id':user,'oai-authenticated-user-email':'login@example.invalid'})
+  async function post(action,review=first,cookie='',extra={},withOrigin=origin,headers={}){
     const response=await payments(new Request(origin+'/api/pay/'+action,{
-      method:'POST',headers,body:JSON.stringify({review,...extra})}),env)
+      method:'POST',headers:{origin:withOrigin,cookie,'content-type':'application/json',...headers},
+      body:JSON.stringify(action==='session'?extra:{review,...extra})}),env)
     const data=await response.text()
     assert.ok(!data.includes(env.opcpay_api_key))
-    return {...JSON.parse(data),code:response.status}
+    return {...JSON.parse(data),code:response.status,setCookie:response.headers.get('set-cookie')}
   }
-  function login(user='user-'+(++next)){return (a,id=first,extra={},host=origin)=>post(a,id,user,extra,host)}
-  return {env,post,login,balance,calls,buys,spent,db,fake}
+  function browser(name=Symbol()){
+    return async (action,id=first,extra={},host=origin)=>{
+      if(!browsers.has(name)){
+        const init=await post('session')
+        assert.equal(init.ok,true)
+        browsers.set(name,init.setCookie.split(';')[0])
+      }
+      return post(action,id,browsers.get(name),extra,host)
+    }
+  }
+  return {env,post,browser,balance,calls,buys,spent,db,fake}
 }
 test('default deployment is free, mock routes and cross-origin actions are never available',async()=>{
   const {env,calls,post}=harness()
@@ -80,7 +88,7 @@ test('default deployment is free, mock routes and cross-origin actions are never
   assert.equal(calls.length,0)
 })
 test('one confirmed use per video, including simultaneous clicks, reload and different owners',async()=>{
-  const h=harness(),a=await h.login(),b=await h.login()
+  const h=harness(),a=h.browser(),b=h.browser()
   const x=await a('start')
   assert.equal(x.state,'waiting')
   assert.equal((await a('start')).reference,x.reference)
@@ -109,7 +117,7 @@ test('one confirmed use per video, including simultaneous clicks, reload and dif
   assert.equal(new Set(h.calls.filter(c=>c.path==='/purchase').map(c=>c.body.user_id)).size,1)
 })
 test('loss of purchase and consume responses restores the original order and delivery',async()=>{
-  const h=harness({dropBuy:true,drop:true}),go=await h.login()
+  const h=harness({dropBuy:true,drop:true}),go=h.browser()
   assert.equal((await go('start')).code,503)
   assert.equal((await go('start')).state,'waiting')
   assert.equal(h.buys.size,1)
@@ -120,7 +128,7 @@ test('loss of purchase and consume responses restores the original order and del
   assert.equal(h.spent.size,1)
 })
 test('network interruption before consume reuses saved parameters, even without a visible receipt',async()=>{
-  const h=harness({beforeSend:true}),go=await h.login()
+  const h=harness({beforeSend:true}),go=h.browser()
   h.balance.value=1
   assert.equal((await go('start')).state,'ready')
   assert.equal(h.buys.size,0)
@@ -139,7 +147,7 @@ test('live price is 190 fen for one unlock, including decimal values with a sing
     const config=await payments(new Request(origin+'/api/pay/config'),h.env)
     assert.deepEqual(await config.json(),{enabled:true,priceFen:190,unit:'COUNT',units:1})
     assert.equal(h.buys.size,0)
-    assert.equal((await h.login()('start')).state,'waiting')
+    assert.equal((await h.browser()('start')).state,'waiting')
     const row=h.db.prepare('SELECT cents,units,quota_unit FROM pay_reviews').get()
     assert.deepEqual({...row},{cents:190,units:1,quota_unit:'COUNT'})
   }
@@ -149,21 +157,21 @@ test('a stale page cannot start an order after the provider changes the price',a
   const res=await payments(new Request(origin+'/api/pay/config'),h.env)
   assert.equal((await res.json()).priceFen,190)
   product.charging_options=[{...sku,price:'2.90'}]
-  assert.equal((await h.login()('start')).error,'plan')
+  assert.equal((await h.browser()('start')).error,'plan')
   assert.equal(h.buys.size+h.spent.size,0)
 })
 test('wrong currency, amount, mode, units or a non-provider URL cannot start checkout',async()=>{
   for(const input of [{price:'2.90'},{price:'1.91'},{price:'1.89'},{price:'1.901'},{price:'2.99'},{quota_unit:'POINT'},{quota_amount:2},{currency:'USD'},{billing_mode:'ONE_TIME'}]){
-    const h=harness({sku:input}),go=await h.login()
+    const h=harness({sku:input}),go=h.browser()
     assert.equal((await go('start')).error,'plan')
     assert.equal(h.buys.size,0)
   }
-  const h=harness({link:'https://example.com/payment'}),go=await h.login()
+  const h=harness({link:'https://example.com/payment'}),go=h.browser()
   assert.equal((await go('start')).error,'link')
 })
 test('mismatched and uncertain consumption results never grant or trigger a new purchase',async()=>{
   for(const result of [{quota_unit:'POINT'},{status:'UNKNOWN'},{status:'PROCESSING'},{confirmed:false},{consumed:2},{idempotency_key:'other'},{status:'FAILED',confirmed:false}]){
-    const h=harness({result}),go=await h.login()
+    const h=harness({result}),go=h.browser()
     h.balance.value=1
     assert.equal((await go('start')).state,'ready')
     assert.notEqual((await go('unlock')).state,'unlocked')
@@ -174,8 +182,8 @@ test('mismatched and uncertain consumption results never grant or trigger a new 
 })
 test('IP retries are limited without storing raw addresses',async t=>{
   t.mock.method(Date,'now',()=>1712345600000)
-  const h=harness(),go=await h.login()
-  for(let i=0;i<60;i++)await go('check')
+  const h=harness(),go=h.browser()
+  for(let i=0;i<59;i++)await go('check')
   assert.equal((await go('check')).code,429)
   assert.equal(h.calls.length,0)
 })
@@ -187,6 +195,7 @@ test('readiness verifies the configured product without making payment available
     status:'ENABLED',offers:1,features:{purchase_entry:true,entitlement_query:true,consumption:true,
       purchase_request_query:true,transaction_query:false}})
   assert.equal((await h.post('start')).code,503)
+  assert.equal((await h.post('session')).code,503)
   assert.deepEqual(h.calls.map(x=>x.path),['/capabilities','/product'])
   assert.ok(h.calls.every(c=>c.method==='GET'))
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_buyers').get().n,0)
@@ -197,25 +206,25 @@ test('disabled or ambiguous plans and required capabilities never lead to a purc
     {features:{consumption:false}},{product:{capability_status:'PENDING'}},{product:{charging_options:[sku,sku]}}]){
     const h=harness(opts)
     assert.deepEqual(await (await payments(new Request(origin+'/api/pay/config'),h.env)).json(),{enabled:false})
-    assert.equal((await h.login()('start')).error,'plan')
+    assert.equal((await h.browser()('start')).error,'plan')
     assert.ok(h.calls.every(c=>c.method==='GET'))
     assert.equal(h.buys.size+h.spent.size,0)
   }
 })
-test('server login alone selects buyer, including a new session with that account',async()=>{
-  const h=harness(),go=h.login('alice')
+test('the validated browser session selects the same guest on reload and ignores client identity',async()=>{
+  const h=harness(),go=h.browser('alice')
   for(const field of ['price','amount','user_id','sku_id','paid','callback_url','idempotency_key']){
     assert.equal((await go('start',first,{[field]:1})).code,400)
   }
   assert.equal(h.calls.length,0)
   const start=await go('start')
-  assert.equal((await h.login('alice')('check')).reference,start.reference)
-  assert.equal((await h.login('bob')('check')).error,'owner')
+  assert.equal((await h.browser('alice')('check')).reference,start.reference)
+  assert.equal((await h.browser('bob')('check')).error,'owner')
   assert.ok(!JSON.stringify(h.calls).includes('alice') && !JSON.stringify(h.calls).includes('login@'))
   assert.deepEqual(h.calls.slice(0,4).map(c=>c.path),['/capabilities','/product','/access','/purchase'])
 })
 test('disabled purchase lookup falls back only to the original purchase and all original parameters',async()=>{
-  const h=harness({features:{purchase_request_query:false},dropBuy:true}),go=h.login()
+  const h=harness({features:{purchase_request_query:false},dropBuy:true}),go=h.browser()
   assert.equal((await go('start')).code,503)
   assert.equal((await go('start')).state,'waiting')
   assert.equal(h.buys.size,1)
@@ -225,7 +234,7 @@ test('disabled purchase lookup falls back only to the original purchase and all 
   assert.deepEqual(calls[0].body,calls[1].body)
 })
 test('explicit POINT selection uses exactly the server-configured amount throughout',async()=>{
-  const h=harness({sku:{quota_unit:'POINT',quota_amount:30}}),go=h.login()
+  const h=harness({sku:{quota_unit:'POINT',quota_amount:30}}),go=h.browser()
   h.env.OPCPAY_POINTS_PER_VIDEO='30'
   assert.equal((await go('start')).error,'plan')
   h.env.OPCPAY_SKU_ID='one'
@@ -242,26 +251,26 @@ test('explicit POINT selection uses exactly the server-configured amount through
 test('denied, contradictory or indeterminate access never starts checkout or consumes',async()=>{
   for(const access of [{decision:'DENY'},{decision:'UNKNOWN'},{decision:'PURCHASE_REQUIRED',remaining:2},
     {decision:'ALLOW',access_granted:true,requires_consumption:false,remaining:2},{quota_unit:'POINT'}]){
-    const h=harness({access}),go=h.login()
+    const h=harness({access}),go=h.browser()
     assert.ok((await go('start')).code>=400)
     assert.ok((await go('unlock')).code>=400)
     assert.equal(h.buys.size+h.spent.size,0)
   }
 })
 test('a crash during local delivery recovers the confirmed record, with no second debit',async()=>{
-  const h=harness({envelope:true}),go=h.login('player')
+  const h=harness({envelope:true}),go=h.browser('player')
   h.balance.value=1
   await go('start')
   h.db.exec("CREATE TRIGGER failed BEFORE UPDATE OF granted ON pay_reviews BEGIN SELECT RAISE(ABORT,'offline'); END")
   assert.equal((await go('unlock')).code,503)
   assert.equal(h.balance.value,0)
   h.db.exec('DROP TRIGGER failed')
-  assert.equal((await h.login('player')('check')).state,'unlocked')
+  assert.equal((await h.browser('player')('check')).state,'unlocked')
   assert.equal(h.calls.filter(c=>c.path==='/consume').length,1)
   assert.ok(h.db.prepare('SELECT receipt,granted FROM pay_reviews').get().granted)
 })
 test('UNKNOWN recovery uses same ID and never blindly debits on a page return',async()=>{
-  const h=harness({drop:true,unknown:true}),go=h.login()
+  const h=harness({drop:true,unknown:true}),go=h.browser()
   h.balance.value=1
   await go('start')
   assert.equal((await go('unlock')).state,'pending')
@@ -281,4 +290,54 @@ test('preflight with a rejected key strips provider error contents and creates n
   assert.deepEqual(await (await payments(req,h.env)).json(),{ready:false,charging:false,issue:'authorization'})
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_limits').get().n,0)
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_buyers').get().n,0)
+})
+test('guest credentials are server-issued, host-only, non-scriptable and reused across tabs',async()=>{
+  const h=harness()
+  const issue=await h.post('session')
+  assert.equal(issue.ok,true)
+  assert.match(issue.setCookie,/^__Host-rl-guest=[0-9a-f]{64}; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000$/)
+  const cookie=issue.setCookie.split(';')[0]
+  const token=cookie.split('=')[1]
+  assert.equal((await h.post('session',first,cookie)).setCookie,null)
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_buyers').get().n,1)
+  const buyer=h.db.prepare('SELECT buyer,token_hash FROM pay_buyers').get()
+  assert.notEqual(buyer.token_hash,token)
+  assert.equal(h.calls.length,0)
+  const ready=await h.post('prepare',first,'other=v; '+cookie)
+  assert.equal(ready.state,'insufficient')
+  assert.equal(h.spent.size+h.buys.size,0)
+  assert.equal((await h.post('start',first,cookie)).reference,ready.reference)
+  assert.equal((await h.post('check',first,cookie)).state,'waiting')
+  assert.ok(h.calls.filter(c=>c.body.user_id).every(c=>c.body.user_id===buyer.buyer))
+  assert.ok(!JSON.stringify(h.calls).includes(token))
+})
+test('blocked cookies, fabricated identity and cross-site attempts never reach the payment provider',async()=>{
+  const h=harness()
+  assert.equal((await h.post('session',first,'',{},'https://example.com')).code,403)
+  assert.equal((await h.post('session',first,'',{user_id:'bad'})).code,400)
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_buyers').get().n,0)
+  const cookie=(await h.post('session')).setCookie.split(';')[0]
+  for(const c of ['', '__Host-rl-guest='+first+second,cookie+'; '+cookie,'__Host-rl-guest=bad']){
+    for(const op of ['prepare','start','check','unlock']){
+      const r=await h.post(op,first,c,{},origin,{'oai-authenticated-user-id':'fake','oai-authenticated-user-email':'test@example.invalid'})
+      assert.equal(r.error,'session')
+    }
+  }
+  assert.equal(h.calls.length,0)
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_reviews').get().n,0)
+})
+test('a second browser cannot claim a paid or pending clip using only its return URL',async()=>{
+  const h=harness(),original=h.browser(),other=h.browser()
+  const order=await original('prepare')
+  assert.equal(order.state,'insufficient')
+  assert.equal(h.buys.size,0)
+  assert.equal((await original('start')).state,'waiting')
+  h.balance.value=1
+  for(const op of ['prepare','start','check','unlock'])assert.equal((await other(op)).error,'owner')
+  assert.equal(h.spent.size,0)
+  assert.equal((await original('check')).state,'ready')
+  assert.equal((await original('unlock')).state,'unlocked')
+  assert.equal((await original('check')).reference,order.reference)
+  assert.equal((await other('check')).error,'owner')
+  assert.equal(h.spent.size,1)
 })

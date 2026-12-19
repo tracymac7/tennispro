@@ -2,12 +2,11 @@
 const $ = id=>document.getElementById(id)
 const out=$('output'), modal=$('checkout'), link=$('pay-link'), action=$('pay-action'), check=$('pay-check')
 const note=$('access-note'), qr=$('pay-code'), status=$('pay-status'), replay=$('replay')
-const login=$('pay-login')
 const price=cfg=>'¥'+(cfg.priceFen/100).toFixed(2)
 const quota=cfg=>cfg.units+(cfg.unit==='POINT'?' 积分':' 次')
 const messages={
-  login:'请登录 ChatGPT 以查询你的可用权益。登录后会返回这条视频。',
-  owner:'当前账号与本条记录不匹配，请用原购买账号登录。不要重复付款。',
+  session:'无法读取购买凭据。请允许本站使用 Cookie，返回原浏览器重试。已付款请勿重复购买。',
+  owner:'此浏览器无法验证原订单。请回到付款时的浏览器，保留订单编号，不要重复付款。',
   storage:'本机无法暂存视频，请检查剩余空间或退出无痕模式。暂时未发起支付。',
   offline:'支付尚未开启，暂时无需付款。',
   plan:'支付宝套餐尚未匹配，暂时无法下单。',
@@ -25,11 +24,22 @@ const config=fetch('/api/pay/config',{cache:'no-store',signal:timeout(15000)})
 async function request(action,review){
   const response=await fetch('/api/pay/'+action,{
     method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({review}),signal:timeout(30000)
+    body:JSON.stringify(action==='session'?{}:{review}),signal:timeout(30000)
   })
   const body=await response.json()
   if(!response.ok)throw Error(body.error||'unavailable')
   return body
+}
+
+// Serialize first use across tabs. The session token stays in an HttpOnly cookie.
+// The subsequent request proves the cookie was accepted before checkout.
+async function ensureGuest(){
+  const open=async()=>{
+    const session=await request('session')
+    if(session.ok!==true)throw Error('session')
+  }
+  if(navigator.locks?.request)await navigator.locks.request('rallylens-guest',open)
+  else await open()
 }
 
 // Preserve the rendered clip when a mobile payment switches apps or reloads the page.
@@ -92,7 +102,6 @@ function update(){
 }
 function stopTimers(){clearTimeout(timer);clearTimeout(expiry)}
 function hideCode(){
-  login.hidden=true;login.removeAttribute('href')
   link.hidden=qr.hidden=true;link.removeAttribute('href');qr.width=1
 }
 function button(title,fn){
@@ -136,13 +145,15 @@ async function submit(op){
   if(!c?.locked || c.busy || !modal.open)return
   c.busy=true;clearTimeout(timer)
   action.disabled=check.disabled=true
-  status.textContent=op==='start'?'正在查询账号额度…':'正在核对解锁状态…'
+  status.textContent=op==='prepare'?'正在查询本机可用次数…':op==='start'?'正在获取支付宝付款入口…':'正在核对解锁状态…'
   try{
     if(!c.saved){
       await local('put',c.record)
       if(tag!==epoch)return
       c.saved=true;update()
     }
+    if(tag!==epoch)return
+    if(op==='prepare')await ensureGuest()
     if(tag!==epoch)return
     const result=await request(op,c.record.review)
     if(tag!==epoch)return
@@ -164,30 +175,29 @@ async function submit(op){
       button('重新核验这次解锁',()=>submit('unlock'))
     }else if(result.state==='insufficient'){
       hideCode()
-      status.textContent='可用额度不足，可购买 '+quota(c.cfg)+'解锁这条视频。'
+      status.textContent='使用支付宝购买 '+quota(c.cfg)+'，付款后回到此浏览器解锁。'
       button('支付宝购买 '+price(c.cfg),()=>submit('start'))
     }else if(result.state==='waiting'){
       if(result.url) await showCode(result.url,result.expires,tag)
       if(tag!==epoch)return
       check.hidden=false
-      status.textContent='请在支付宝完成付款，返回本页后查询。已付款请勿重复支付。'
+      status.textContent='请在支付宝完成付款，然后返回此浏览器查询。已付款请勿重复支付。'
       if(link.hidden)button('查看原支付入口',()=>submit('start'))
       if(c.rounds++<12)timer=setTimeout(()=>{if(tag===epoch && !document.hidden)submit('check')},15500)
     }else throw Error('pending')
   }catch(e){
     if(tag!==epoch)return
     status.textContent=messages[e.message]||messages.unavailable
-    if(e.message==='login'){
-      hideCode();action.hidden=check.hidden=true
-      login.href='/signin-with-chatgpt?return_to='+encodeURIComponent('/?pay=resume&review='+c.record.review)
-      login.hidden=false
-      return
-    }
-    if(['plan','link','expired','review','owner'].includes(e.message))hideCode()
-    if(e.message==='missing'){status.textContent='这条视频还没有解锁记录，请先查询账号额度。';button('查询额度并继续',()=>submit('start'))}
-    else if(!['owner','review','expired'].includes(e.message))button('重试',()=>submit(op))
+    if(['plan','link','expired','review','owner','session'].includes(e.message))hideCode()
+    if(e.message==='missing'){
+      status.textContent='没有查到这条视频的解锁记录。已付款请保留订单编号，不要重复购买。'
+      action.hidden=true
+    }else if(e.message==='session'){
+      if(!c.record.reference)button('重试',()=>submit('prepare'))
+      else action.hidden=true
+    }else if(!['owner','review','expired'].includes(e.message))button('重试',()=>submit(op))
     else action.hidden=true
-    check.hidden=!c.saved || ['owner','review','missing'].includes(e.message)
+    check.hidden=!c.record.reference || ['owner','review','missing','session'].includes(e.message)
   }finally{if(tag===epoch){c.busy=false;action.disabled=check.disabled=false}}
 }
 function show(){
@@ -197,10 +207,9 @@ function show(){
   hideCode();reference(c.record.reference)
   action.disabled=check.disabled=false;check.hidden=true
   $('pay-amount').textContent=price(c.cfg)
-  status.textContent='先查询账号额度。额度不足时，可用支付宝购买 '+quota(c.cfg)+'。'
-  button('查询额度并继续',()=>submit('start'))
+  action.hidden=true
   modal.showModal()
-  if(c.saved)submit('check')
+  submit(c.record.reference?'check':'prepare')
 }
 export const checkout={
   init(onRestore){
@@ -208,10 +217,10 @@ export const checkout={
     config.then(async cfg=>{
       if(cfg.enabled && cfg.canonical){location.replace(cfg.canonical);return}
       $('payNotice').hidden=!cfg.enabled
-      if(cfg.enabled)$('payNotice').textContent='首次观看免费 · '+price(cfg)+'/条解锁回放、下载和分享（需登录 ChatGPT）'
+      if(cfg.enabled)$('payNotice').textContent='首次观看免费 · '+price(cfg)+'/条解锁回放、下载和分享 · 免登录'
       const query=new URLSearchParams(location.search)
       await historyList()
-      if(cfg.enabled && ['resume','return'].includes(query.get('pay'))){
+      if(cfg.enabled && query.get('pay')==='return'){
         history.replaceState(null,'',location.pathname)
         const review=query.get('review')
         const row=/^[a-f0-9]{32}$/.test(review)?await local('get',review).catch(()=>null):null

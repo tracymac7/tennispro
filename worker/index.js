@@ -26,21 +26,23 @@ async function limit(db,request){
     since=excluded.since RETURNING hits`,bucket,minute).first()
   ensure(row?.hits<=60,429,'limit')
 }
-// Only behind the hosting gateway that strips inbound identity headers and
-// supplies these two fields from its authenticated session. Never store email.
-function session(request){
-  const h=request.headers
-  return h.get('oai-authenticated-user-email') && h.get('oai-authenticated-user-id')
+// The site's anonymous session identifies the buyer. A review ID, a payment
+// redirect or a browser-supplied account ID never authorizes a purchase.
+const guestName='__Host-rl-guest'
+const guestHash=token=>digest('rallylens:guest:v1:'+token)
+async function guest(db,request){
+  const cookies=(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(guestName+'='))
+  ensure(cookies.length<=1,401,'session')
+  const token=cookies[0]?.slice(guestName.length+1)
+  if(!token || !/^[0-9a-f]{64}$/.test(token))return null
+  const row=await query(db,'SELECT buyer FROM pay_buyers WHERE token_hash=?',await guestHash(token)).first()
+  return row?.buyer??null
 }
-async function identity(db,user){
-  const token=await digest('rallylens:login:v1:'+user)
-  let result=await query(db,'SELECT buyer FROM pay_buyers WHERE token_hash=?',token).first()
-  if(!result){
-    await query(db,'INSERT INTO pay_buyers(token_hash,buyer,created) VALUES(?,?,?) ON CONFLICT(token_hash) DO NOTHING',
-      token,'rl'+uuid(),Date.now()).run()
-    result=await query(db,'SELECT buyer FROM pay_buyers WHERE token_hash=?',token).first()
-  }
-  return result.buyer
+async function issueGuest(db){
+  const token=uuid()+uuid()
+  await query(db,'INSERT INTO pay_buyers(token_hash,buyer,created) VALUES(?,?,?)',
+    await guestHash(token),'rl'+uuid(),Date.now()).run()
+  return json({ok:true},200,{'Set-Cookie':guestName+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000'})
 }
 const orderFor=(db,id)=>query(db,'SELECT * FROM pay_reviews WHERE review=?',id).first()
 const granted=r=>({state:'unlocked',reference:r.purchase})
@@ -114,11 +116,10 @@ async function checkout(db,r,client,features){
     ((link.protocol==='https:' && allowed) || (link.protocol==='alipays:' && link.hostname==='platformapi')),502,'link')
   return {state:'waiting',url:offer.purchase_url,reference:r.purchase,expires:Number.isFinite(until)?until:null}
 }
-async function operate(action,id,user,env,client){
+async function operate(action,id,buyer,env,client){
   const db=env.DB
   let r=await orderFor(db,id)
-  if(!r && action!=='start')throw new PayError(404,'missing')
-  const buyer=await identity(db,user)
+  if(!r && action!=='start' && action!=='prepare')throw new PayError(404,'missing')
   if(r){
     ensure(r.buyer===buyer,403,'owner')
     if(r.state==='unlocked')return granted(r)
@@ -215,16 +216,19 @@ export async function payments(request,env){
       return json(await verify(env))
     }
     ensure(enabled,503,'offline')
-    ensure(['start','check','unlock'].includes(action),404,'missing')
+    ensure(['session','prepare','start','check','unlock'].includes(action),404,'missing')
     ensure(request.method==='POST',405,'method')
     ensure(url.origin===HOME && request.headers.get('origin')===HOME,403,'origin')
-    const user=session(request)
-    ensure(user,401,'login')
     const input=await payload(request)
-    ensure(input && !Array.isArray(input) && typeof input==='object' && Object.keys(input).length===1 &&
-      typeof input.review==='string' && reviewPattern.test(input.review),400,'format')
+    ensure(input && !Array.isArray(input) && typeof input==='object',400,'format')
+    if(action==='session')ensure(Object.keys(input).length===0,400,'format')
+    else ensure(Object.keys(input).length===1 && typeof input.review==='string' && reviewPattern.test(input.review),400,'format')
     await limit(env.DB,request)
-    return json(await operate(action,input.review,user,env,sdk(env)))
+    const buyer=await guest(env.DB,request)
+    if(action==='session')return buyer?json({ok:true}):await issueGuest(env.DB)
+    // Verify the cookie made a round trip before even requesting a hosted payment link.
+    ensure(buyer,401,'session')
+    return json(await operate(action,input.review,buyer,env,sdk(env)))
   }catch(e){
     return e instanceof PayError?json({error:e.message},e.status):json({error:'unavailable'},503)
   }
