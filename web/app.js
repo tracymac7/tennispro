@@ -1,10 +1,10 @@
-import {analyse,choose,track,candidates,clamp} from './analysis.js?v=19'
+import {analyse,choose,track,candidates,clamp} from './analysis.js?v=21'
 import {checkout} from './payments.js?v=17'
-import {render} from './movie.js?v=18'
-import {referenceFor} from './players.js?v=18'
-import {showReport,clearReport} from './report.js?v=20'
-import {captureEvidence} from './evidence.js?v=19'
-import {courtLines,preflight,racketScore,hasRacket,validateStroke} from './screening.js?v=18'
+import {render} from './movie.js?v=21'
+import {referenceFor,players,roster,exampleFor} from './players.js?v=21'
+import {showReport,clearReport} from './report.js?v=21'
+import {captureEvidence} from './evidence.js?v=21'
+import {courtLines,preflight,racketScore,hasRacket,validateStroke} from './screening.js?v=21'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),slider=$('seek'),file=$('file')
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -157,22 +157,36 @@ async function locate(check,signal){
   return {times,found:state==='motion'&&contextOk}
  }finally{c.width=0}
 }
+// Only load the small shared thumbnail grid before the user starts an analysis.
+for(const [index,id] of roster.entries()){
+ const player=players[id],label=document.createElement('label'),input=document.createElement('input')
+ const card=document.createElement('span'),shot=document.createElement('i')
+ const name=document.createElement('b'),mode=document.createElement('em')
+ input.type='radio';input.name='pro';input.value=id;input.checked=id==='djokovic'
+ shot.className='shot';shot.setAttribute('aria-hidden','true')
+ shot.style.backgroundPosition=(index%3*50)+'% '+(Math.floor(index/3)*50)+'%'
+ name.textContent=player.name
+ mode.textContent=player.video?'同步视频':'分段照片'
+ card.append(shot,name,mode);label.append(input,card);$('pros').append(label)
+}
 const selectedPro=()=>document.querySelector('[name=pro]:checked').value
 const selectedHand=()=>document.querySelector('[name=hand]:checked').value
 function pairNote(){
  const pro=referenceFor(selectedPro(),selectedHand())
- $('pair-note').textContent=(demo?'切换对比球员时，示例视频也会更换。':'')+
-  (pro.mirror?'示范将左右镜像，与你的持拍方向一致。':'双方持拍方向一致，保留原始画面。')
+ $('pair-note').textContent=pro.name+'（'+(pro.hand==='left'?'左手':'右手')+'）'+
+  (pro.mirror?'将镜像显示。':'保留原方向。')+
+  (pro.video?'两段视频按触球时刻对齐，可慢放对照。':'用 4 张不同时刻的实拍照片分段对照，无连续慢放。')
 }
+let demoPlayer
 for(const el of document.querySelectorAll('[name=pro],[name=hand]'))el.onchange=()=>{
- if(demo&&el.name==='pro'){setPoint(null);loadClip();return}
+ if(demo&&el.name==='pro'&&demoPlayer!==exampleFor(selectedPro())){setPoint(null);loadClip();return}
  pairNote()
 }
 function loadClip(f){
  if(f&&f.size>500*1024**2){file.value='';notice(Error('文件超过 500 MB，请先裁剪出一次清晰的正手。'));return}
  demo=!f
- const rolaInput=demo&&selectedPro()==='sharapova'
- const demoFile=rolaInput?'assets/rola-demo':'assets/demo'
+ demoPlayer=demo?exampleFor(selectedPro()):null
+ const demoFile=demoPlayer?.video.file
  task('home',async(check,signal)=>{
   announce('正在读取视频',2,'原片在本机处理。请保持页面打开。')
   const paths=demo?(v.canPlayType('video/mp4; codecs="avc1.42E01E"')?[demoFile+'.mp4',demoFile+'.webm']:[demoFile+'.webm',demoFile+'.mp4']):[sourceURL=URL.createObjectURL(f)]
@@ -196,7 +210,7 @@ function loadClip(f){
   if(!Number.isFinite(v.duration)||v.duration<1.7||v.duration>120.1||!v.videoWidth)throw Error('请选择 1.7 秒到 2 分钟、能正常拖动进度条的视频。')
   slider.max=v.duration
   announce('准备姿态识别',7,'首次使用会加载本地分析模型，请保持页面打开。')
-  const {times:choices,found}=demo?{times:[(rolaInput?55:71)/29.97],found:true}:await locate(check,signal)
+  const {times:choices,found}=demo?{times:[demoPlayer.video.contact/demoPlayer.video.fps],found:true}:await locate(check,signal)
   check()
   $('suggestions').replaceChildren()
   for(const t of choices){
@@ -204,11 +218,10 @@ function loadClip(f){
    b.textContent=t.toFixed(2)+' 秒';b.dataset.t=t
    b.onclick=()=>seekTo(t);$('suggestions').append(b)
   }
-  const who=rolaInput?'罗拉':'莎拉波娃'
-  $('tip').textContent=demo?'已对齐'+who+'的示例正手，可直接生成。':
+  $('tip').textContent=demo?'已对齐'+demoPlayer.name+'的示例正手，可直接生成。':
    !found?'前 12 秒未确认网球动作。可以拖到后面的正手，生成前会再次检查。':
    choices.length?'已找到疑似挥拍。请选择一次正手并微调触球点。':'请手动定位一次正手，生成前会再次核对。'
-  if(demo)document.querySelector(rolaInput?'[name=hand][value=left]':'[name=hand][value=right]').checked=true
+  if(demo)document.querySelector('[name=hand][value='+demoPlayer.hand+']').checked=true
   pairNote()
   const t=choices[0]??v.duration/2
   await seek(t,signal);check();screen('edit');sync()

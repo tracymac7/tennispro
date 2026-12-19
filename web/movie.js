@@ -1,6 +1,6 @@
 import {Muxer,ArrayBufferTarget} from './engine/mp4-muxer.mjs'
-import {clamp,center,visible,median} from './analysis.js?v=18'
-import {referenceFor,players} from './players.js?v=18'
+import {clamp,center,visible,median} from './analysis.js?v=21'
+import {referenceFor,exampleFor,phaseFrames} from './players.js?v=21'
 
 export const duration=41, fps=24
 const mint='#63ead1',lime='#d4fb53',dim='#bbccc6',chalk='#f6fbf7',bg='#071f1c'
@@ -8,7 +8,7 @@ const bones=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23
 function painter(canvas,{frames,poses,report,atlas,hand,demo}){
  const c=canvas.getContext('2d',{alpha:false}),w=frames[0].width,h=frames[0].height
  const pro=referenceFor(report.player,hand),notes=pro.notes
- const example=pro.key==='rola'?players.sharapova:players.rola
+ const example=exampleFor(pro.key)
  const cw=334,ch=377,y=165
  const cropH=Math.min(h,w*ch/cw,report.length*5.4),cropW=cropH*cw/ch
  const points=poses.map((p,j)=>{
@@ -41,7 +41,7 @@ function painter(canvas,{frames,poses,report,atlas,hand,demo}){
  function dot(p,color){
   c.beginPath();c.arc(...p,6,0,Math.PI*2);c.fillStyle=color;c.fill();c.lineWidth=2;c.strokeStyle=bg;c.stroke()
  }
- function pictures(i,active){
+ function pictures(i,active,photo){
   const p=poses[i],sx=clamp(points[i][0]-cropW/2,0,w-cropW),sy=clamp(points[i][1]-cropH/2,0,h-cropH)
   const pos=id=>[20+(p[id][0]-sx)*cw/cropW,y+(p[id][1]-sy)*ch/cropH]
   c.save();box(20,y,cw,ch,bg,13);c.clip()
@@ -60,8 +60,11 @@ function painter(canvas,{frames,poses,report,atlas,hand,demo}){
   c.save();box(366,y,cw,ch,bg,13);c.clip()
   if(pro.mirror){c.translate(1066,0);c.scale(-1,1)}
   const sw=352*cw/ch,ox=(384-sw)/2
-  c.drawImage(atlas,(i%7)*384+ox,Math.floor(i/7)*352,sw,352,366,y,cw,ch)
-  if(active&&notes[i]){
+  if(pro.photos){
+   const w=atlas.width/2,h=atlas.height/2
+   c.drawImage(atlas,(photo%2)*w,Math.floor(photo/2)*h,w,h,366,y,cw,ch)
+  }else c.drawImage(atlas,(i%7)*384+ox,Math.floor(i/7)*352,sw,352,366,y,cw,ch)
+  if(active&&notes?.[i]){
    for(const chain of notes[i]){
     const a=chain.map(([x,z])=>[366+(x-ox)*cw/sw,y+z*ch/352])
     a.forEach((q,j)=>{if(j)line(a[j-1],q,lime,4)})
@@ -82,12 +85,13 @@ function painter(canvas,{frames,poses,report,atlas,hand,demo}){
   box(20,83,680,4,'#335049',2);box(20,83,680*t/duration,4,lime,2)
   label(demo?'示例  ·  '+example.name:'你的正手',23,127,26,mint,650,320)
   label(pro.label,370,127,26,lime,650,322)
-  pictures(i,i===s?.n?s:null)
+  const photo=phaseFrames.indexOf(s?.n??27)
+  pictures(i,i===s?.n?s:null,photo)
   label(i===27?'触球附近':(i<27?'触球前 ':'触球后 ')+(Math.abs(i-27)/30).toFixed(2)+' 秒',23,579,25,dim)
-  label(phase===-1?'同步慢放':i===s.n?'关键帧定格':'慢放观察',558,579,24,dim,550,138)
+  label(pro.photos?'实拍定格':phase===-1?'同步慢放':i===s.n?'关键帧定格':'慢放观察',558,579,24,dim,550,138)
   if(phase===-1){
    label('看清一次正手发力',22,664,50,chalk,750)
-   paragraph('用触球帧对齐两段实拍，先看腿和躯干，再看持拍手与身体的距离。',24,746,32,670)
+   paragraph(pro.photos?'左侧慢放本次正手，右侧用四张不同时刻的实拍照片，分环节对照动作。':'用触球帧对齐两段实拍，先看腿和躯干，再看持拍手与身体的距离。',24,746,32,670)
    box(21,844,678,123,'#163c33',18)
    label(report.top.rank>1?'优先检查 · '+report.top.title:'继续保持',44,880,26,mint)
    label(report.top.issue,44,928,33,lime,700,634)
@@ -104,8 +108,9 @@ function painter(canvas,{frames,poses,report,atlas,hand,demo}){
    paragraph(s.tip,41,915,29,638)
   }
   label('二维画面估计，不能测出实际力量或髋肩旋转角度。',24,1010,20,dim,500)
-  label(pro.credit+' · 裁切及标注'+(pro.mirror?'、镜像':''),24,1038,17,dim,450)
-  label(demo?example.credit+' · 节选':'creativecommons.org/licenses/by/'+(pro.key==='rola'?'3.0':'2.0')+'/   ·   视频仅供训练参考',24,1062,16,dim,450)
+  const credit=pro.photos?pro.photos[photo]:pro.credit
+  label(credit+' · '+(pro.photos?'裁切':'节选、裁切、标注')+(pro.mirror?'、镜像':''),24,1038,16,dim,450)
+  label((demo?example.credit+' · ':'')+'tennis.mistankite.com/credits.html#'+pro.key,24,1062,16,dim,450)
  }
 }
 const sleep=n=>new Promise(resolve=>setTimeout(resolve,n))

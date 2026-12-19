@@ -1,9 +1,47 @@
-import {referenceFor} from './players.js?v=18'
-import {annotate,lesson} from './evidence.js?v=19'
+import {referenceFor,exampleFor,phaseFrames} from './players.js?v=21'
+import {annotate,lesson} from './evidence.js?v=21'
 
 const $=id=>document.getElementById(id)
 let cleanup=()=>{}
 export function clearReport(){cleanup();cleanup=()=>{}}
+
+function referenceMedia(pro){
+ const photos=!!pro.photos,button=$('ref-picture'),modal=$('photo-dialog')
+ button.hidden=!photos
+ $('ref-video').hidden=photos
+ $('example-error').hidden=true
+ $('ref-player').textContent=pro.label
+ $('ref-title').textContent=photos?'实拍定格':'动作示范'
+ $('ref-credit').href='credits.html#'+pro.key
+ if(!photos){
+  $('ref-credit').textContent='视频来源与许可 ↗'
+  return referenceVideo(pro)
+ }
+ const images=[button.querySelector('.pro-photo'),modal.querySelector('.pro-photo')]
+ for(const img of images){
+  img.style.backgroundImage='url('+pro.atlas+')'
+  img.classList.toggle('mirror',pro.mirror)
+ }
+ button.onclick=()=>{$('output').pause();modal.showModal()}
+ return {
+  select(n){
+   const i=phaseFrames.indexOf(n)
+   for(const img of images)img.style.backgroundPosition=(i%2*100)+'% '+(Math.floor(i/2)*100)+'%'
+   const title=pro.name+' · '+['屈膝蓄力','髋肩衔接','触球空间','随挥与回位'][i]
+   button.setAttribute('aria-label','放大'+title+'照片')
+   $('photo-heading').textContent=title+(pro.mirror?'（镜像）':'')
+   $('photo-detail').textContent=pro.reference[i]
+   $('ref-credit').textContent=pro.photos[i]+' ↗'
+   return '实拍照片 '+(i+1)+' / 4 · 点图放大'
+  },
+  pause(){},
+  stop(){
+   if(modal.open)modal.close()
+   button.onclick=null
+   for(const img of images)img.style.backgroundImage=''
+  }
+ }
+}
 
 function referenceVideo(pro){
  const video=$('example-player'),toggle=$('example-toggle'),progress=$('example-position')
@@ -99,7 +137,6 @@ function referenceVideo(pro){
    const first=!clip
    clip=lesson(pro.key,n)
    if(first)load()
-   $('ref-player').textContent=pro.label
    position()
    return clip.watch
   },
@@ -215,11 +252,11 @@ const good={
 }
 export function showReport(report,hand,stamp,demo){
  const pro=referenceFor(report.player,hand),top=report.top
- const source=demo?(pro.key==='rola'?'示例 · 莎拉波娃':'示例 · 罗拉'):'个人分析'
+ const source=demo?'示例 · '+exampleFor(pro.key).name:'个人分析'
  $('who').textContent=source+'  /  '+(hand==='right'?'右手':'左手')+'正手  ·  选定触球 '+stamp.toFixed(2)+' 秒'
- const ref=referenceVideo(pro),pictures=photosPanel(demo,ref)
+ const ref=referenceMedia(pro),pictures=photosPanel(demo,ref)
  const basis=report.screen==='court'?'本次依据场地线和挥拍筛查，未明确识别到球拍。':report.screen==='racket'?'本次检测到球拍和挥拍动作。':''
- $('basis').textContent=basis+'时间取自原片，截图选自关键时刻附近的代表帧。角度为二维估计，机位和遮挡会影响读数。示范供观察动作顺序，无需照搬角度。'
+ $('basis').textContent=basis+'时间取自原片，截图选自关键时刻附近的代表帧。角度为二维估计，机位和遮挡会影响读数。'+(pro.photos?'四张照片在不同时刻拍摄，只对照姿势。':'示范供观察动作顺序，无需照搬角度。')
  const list=$('breakdown')
  list.replaceChildren()
  function select(s){

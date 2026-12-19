@@ -1,4 +1,5 @@
-import {clamp,center,visible,mid,size,angle,representative} from './analysis.js?v=19'
+import {players} from './players.js?v=21'
+import {clamp,center,visible,mid,size,angle,representative} from './analysis.js?v=21'
 
 // All target indices are relative to the user's confirmed frame (27 at 30 Hz).
 // The second interval is a real clip from the chosen professional's demonstration.
@@ -9,10 +10,13 @@ const phases={
  39:{stills:[[39,'随挥落脚'],[46,'准备回位']],window:[26,48],watch:'看收拍后的第一步，以及球拍何时回到身前。'}
 }
 export function lesson(player,n){
- const rola=player==='rola'
- const {window:[a,b],watch}=phases[n]
- const time=i=>((rola?55:71)+i-27)/29.97
- return {file:rola?'assets/rola-demo':'assets/demo',start:time(a),end:time(b),still:time(n),watch}
+ const video=players[player]?.video
+ if(!video)return null
+ const {window:[from,b],watch}=phases[n]
+ // Keep the near-side umpire's chair out of the isolated footwork replay.
+ const a=player==='alcaraz'&&n===15?13:from
+ const time=i=>(video.contact+i-27)/video.fps
+ return {file:video.file,start:time(a),end:time(b),still:time(n),watch}
 }
 export function keyframes(poses,section,stamp){
  return phases[section.n].stills.map(([target,label])=>{

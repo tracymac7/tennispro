@@ -1,4 +1,4 @@
-import {referenceFor} from './players.js?v=18'
+import {referenceFor} from './players.js?v=21'
 // Coordinates are in image pixels. Thresholds are coaching prompts, not physiological limits.
 export const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
 export const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])

@@ -179,3 +179,40 @@ test('a single erratic knee frame cannot contradict the marked photograph',()=>{
  }
  assert.equal(pics[0].time,7+(pics[0].i-27)/30)
 })
+
+import {roster,players,phaseFrames,exampleFor} from '../web/players.js'
+test('nine distinct players keep the diagnosis and change the visual reference for all four phases',()=>{
+ const ps=series(),baseline=analyse(ps,'right','rola')
+ const credits=readFileSync('web/credits.html','utf8')
+ assert.deepEqual(roster.map(id=>players[id].name),['德约科维奇','阿尔卡拉斯','莎拉波娃','费德勒','纳达尔','辛纳','李娜','小威廉姆斯','罗拉'])
+ assert.equal(new Set(roster.map(id=>players[id].atlas)).size,9)
+ assert.equal(roster.filter(id=>players[id].video).length,4)
+ for(const id of roster){
+  const p=referenceFor(id,'right'),result=analyse(ps,'right',id)
+  assert.equal(result.player,id)
+  assert.notEqual(exampleFor(id).name,p.name)
+  assert.equal(p.mirror,p.hand==='left')
+  assert.equal(referenceFor(id,'left').mirror,p.hand==='right')
+  assert.deepEqual(result.sections.map(s=>s.measure),baseline.sections.map(s=>s.measure))
+  assert.deepEqual(result.sections.map(s=>s.n),phaseFrames)
+  assert.ok(result.sections.every(s=>s.reference.includes(p.name)))
+  const page=credits.split('id="'+id+'"')[1].split('</section>')[0]
+  assert.equal((page.match(/<li>/g)||[]).length,p.photos?4:1)
+  const grid=readFileSync('web/'+p.atlas)
+  assert.equal(grid.toString('ascii',8,12),'WEBP')
+  if(p.photos){
+   assert.equal(p.photos.length,4)
+   assert.ok(p.photos.every(credit=>page.includes(credit.split(' · ')[0])))
+   assert.ok(phaseFrames.every(n=>lesson(id,n)===null))
+  }else{
+   const hit=lesson(id,27)
+   assert.equal(hit.still,p.video.contact/p.video.fps)
+   for(const ext of ['mp4','webm'])assert.ok(existsSync('web/'+hit.file+'.'+ext))
+   if(['djokovic','alcaraz'].includes(id)){
+    assert.equal(hit.file,'assets/'+id)
+    assert.ok(phaseFrames.every(n=>lesson(id,n).end<58/30))
+   }
+  }
+ }
+ assert.equal(referenceFor('__proto__','right').key,'rola')
+})

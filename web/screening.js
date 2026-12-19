@@ -1,4 +1,4 @@
-import {center,dist,size,visible} from './analysis.js?v=18'
+import {center,dist,size,visible} from './analysis.js?v=21'
 
 // Look for thin painted lines on an otherwise fairly even playing surface.
 // This is supporting evidence only, never sufficient without a moving player.

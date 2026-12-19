@@ -2,8 +2,8 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6f8f5">
 <title>拍序 RallyLens · 网球正手分析</title>
-<meta name="description" content="上传你的网球视频，同步对比职业球员，从屈膝到随挥看懂发力链，生成可下载的中文分析短片。">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=20">
+<meta name="description" content="上传你的网球视频，自选职业球员对比，从屈膝到随挥看懂发力链，生成可下载的中文分析短片。">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=21">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
 <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="3"/><path d="m17 10 5-3v10l-5-3"/></symbol>
@@ -26,7 +26,7 @@
 <g fill="#dcff50" stroke="#112c22" stroke-width="4"><circle cx="562" cy="512" r="12"/><circle cx="704" cy="490" r="12"/><circle cx="839" cy="370" r="12"/><circle cx="1199" cy="313" r="12"/><circle cx="1425" cy="419" r="12"/><circle cx="1314" cy="257" r="12"/><circle cx="946" cy="762" r="12"/><circle cx="1184" cy="766" r="12"/></g>
 <g stroke="#dbff59" fill="none" stroke-width="2.5"><circle cx="839" cy="370" r="28"/><circle cx="562" cy="512" r="28"/><circle cx="946" cy="762" r="28"/></g></svg></div>
 <div class="copy"><div class="kicker">TENNIS &nbsp;/&nbsp; FOREHAND</div>
-<h1>网球正手分析</h1><p>上传一段击球视频，逐帧对照职业球员，<br>找到发力链中最值得改进的动作。</p>
+<h1>网球正手分析</h1><p>上传一段击球视频，对照职业球员的动作，<br>找到发力链中最值得改进的动作。</p>
 <div class="actions"><button class="btn pop" id="pick"><svg><use href="#upload"/></svg>上传视频</button><button class="btn glass" id="demo"><svg><use href="#play"/></svg>试用示例</button></div>
 <small>MP4、MOV、WebM <i></i> 最长 2 分钟 <i></i> 500 MB 以内</small>
 </div></div>
@@ -37,8 +37,8 @@
 <div id="payNotice" hidden></div>
 <div class="features">
 <article><svg><use href="#swing"/></svg><div><h2>发力链拆解</h2><p>标出膝、髋、肩和手腕的位置，分段回看从蓄力到随挥的动作。</p></div></article>
-<article><svg><use href="#split"/></svg><div><h2>职业球员同步对比</h2><p>选择罗拉或莎拉波娃，按触球时间对齐两段实拍，逐帧看差异。</p></div></article>
-<article><svg><use href="#target"/></svg><div><h2>个人动作报告</h2><p>用你的原片截图标出问题，跟着职业球员的慢放示范练习。</p></div></article>
+<article><svg><use href="#split"/></svg><div><h2>9 位职业球员可选</h2><p>跟德约科维奇、阿尔卡拉斯同步慢放，或对照费德勒、李娜等人的动作定格。</p></div></article>
+<article><svg><use href="#target"/></svg><div><h2>个人动作报告</h2><p>用你的原片截图标出问题，按环节给出下一球的练习要点。</p></div></article>
 </div></section>
 <section id="edit" hidden>
 <div class="heading"><h1>选定一次正手触球</h1><button class="quiet reset">更换视频</button></div>
@@ -54,10 +54,7 @@
 <button class="quiet" hidden id="unpin">清除选人标记</button>
 <fieldset><legend>持拍手</legend><div class="hand"><label><input type="radio" name="hand" value="right" checked><span>右手</span></label><label><input type="radio" name="hand" value="left"><span>左手</span></label></div></fieldset>
 <fieldset class="pro-picker"><legend>选择对比球员</legend>
-<div class="pros">
-<label><input type="radio" name="pro" value="rola" checked><span><i class="shot rola" aria-hidden="true"></i><b>罗拉</b><em>左手 · 蹬地转体</em></span></label>
-<label><input type="radio" name="pro" value="sharapova"><span><i class="shot sharapova" aria-hidden="true"></i><b>莎拉波娃</b><em>右手 · 步法衔接</em></span></label>
-</div><p id="pair-note"></p></fieldset>
+<div class="pros" id="pros"></div><p id="pair-note" aria-live="polite"></p></fieldset>
 <button id="make" class="btn dark">生成报告和视频</button><small>约 40 秒 · 竖屏静音 · 原片仅在本机处理</small></aside>
 </div></section>
 <section id="busy" hidden aria-live="polite"><div class="loader"><img src="mark.svg" alt=""><h1 id="status">正在读取视频</h1><progress id="progress" max="100" value="0"></progress><p id="message"></p><button class="quiet" id="cancel">取消</button></div></section>
@@ -81,14 +78,16 @@
 <p id="evidence"></p>
 </div>
 <div class="example">
-<div class="row-title"><h3>动作示范</h3><span id="ref-player"></span></div>
-<div class="demo-view">
+<div class="row-title"><h3 id="ref-title">动作示范</h3><span id="ref-player"></span></div>
+<button id="ref-picture" type="button" hidden><span class="pro-photo"></span><span class="magnify" aria-hidden="true"></span></button>
+<div class="demo-view" id="ref-video">
 <video id="example-player" muted playsinline preload="auto" disablepictureinpicture aria-label="职业球员动作示范"></video>
 <button id="example-toggle" type="button" aria-label="播放动作示范"><span><svg aria-hidden="true"><use href="#play"/></svg><b>播放示范</b></span></button>
 <div class="demo-controls"><input aria-label="示范进度" type="range" id="example-position" min="0" max="1000" step="1"><button id="speed" type="button" title="切换示范速度">0.25×</button></div>
 </div>
 <div class="demo-tips"><p id="example-error" role="status" hidden></p>
-<p id="watch"></p><p id="contrast"></p></div>
+<p id="watch"></p><p id="contrast"></p>
+<a id="ref-credit" target="_blank" rel="noopener" href="credits.html">素材来源与许可 ↗</a></div>
 </div>
 </div>
 <div class="practice" id="practice"><div><h3>下一组练习</h3><p id="drill"></p></div><div id="verify-part"><h3>练完自查</h3><p id="verify"></p></div></div>
@@ -111,6 +110,10 @@
 <div id="large"></div>
 <div class="zoom-tools"><button id="swap-still">另一帧</button><button id="zoom-marks" aria-pressed="true">隐藏标记</button></div>
 </dialog>
+<dialog id="photo-dialog" aria-labelledby="photo-heading">
+<div class="row-title"><h3 id="photo-heading"></h3><form method="dialog"><button class="quiet">关闭</button></form></div>
+<div class="pro-photo"></div><p id="photo-detail"></p>
+</dialog>
 <dialog id="checkout" aria-labelledby="offer-title">
 <div class="pay-head"><span>RALLYLENS　/　单条解锁</span><button type="button" id="pay-close" aria-label="关闭支付窗口">×</button></div>
 <h2 id="offer-title">保留这次正手分析</h2>
@@ -127,7 +130,7 @@
 <dialog id="modal"><div id="info"></div><form method="dialog"><button class="btn dark">知道了</button></form></dialog>
 <template id="guide-text"><h2>让全身始终留在画面里</h2><p>用固定机位横拍，站在球员持拍侧的斜前或斜后方。拍到头顶、双脚和挥拍范围，球员最好占画面高度的一半以上。</p><p>选光线充足的场地，保留一次清晰的正手击球和前后各一秒。建议录制 5 至 15 秒，每秒 30 帧或以上。镜像自拍视频请先翻回原方向。</p><p>选中球碰拍的瞬间，再指定持拍手。可以反复选帧，逐球生成。</p></template>
 <template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点、截取动作画面和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>发起解锁时浏览器会在本地暂存这条成片、动作截图和分析，7 天后再次打开网站时清理。可在首页手动移除。服务器仅记录购买身份、随机视频编号、订单及核销结果。无需注册或登录。本站通过本浏览器的安全 Cookie 识别访客，最长保留一年，用于查单和核销。请勿在公用设备上购买。换浏览器或清除数据后可能丢失购买凭据和成片。支付由一人付和支付宝处理。</p><p>成片包含原视频画面，请先征得出镜人同意。离开页面前记得下载，使用系统分享时由你选择接收方。</p></template>
-<template id="about-text"><h2>如何看这份分析</h2><p>当前版本分析单次底线正手。系统根据手腕相对躯干的移动推荐候选时间，触球点以你确认的位置为准。对比球员可选罗拉或莎拉波娃，双方按相同的相对时间采样。持拍手不同时会镜像职业示范。</p>
+<template id="about-text"><h2>如何看这份分析</h2><p>当前版本分析单次底线正手。系统根据手腕相对躯干的移动推荐候选时间，触球点以你确认的位置为准。同步视频按触球附近的画面对齐，按相同的相对时间采样。分段照片来自不同瞬间，按四个环节分别对照姿势，无法据此比较挥拍速度或先后时序。持拍手不同时会镜像职业示范。</p>
 <p>上传后先检查人物和手腕活动，选帧后再核对连续挥拍与球拍或场地线。支持的设备使用本机的 EfficientDet 检测球拍，拍子不清或设备不支持时会参考场地线。筛查可能误判，无法自动确认球是否触拍或区分所有相似运动。</p><p>MediaPipe Pose 或 MoveNet 估算二维关键点，规则比较同一人不同阶段的变化。画面中的肩宽变化仅作转体线索。两人的机位、身材、来球和站位不同，示范只供对照。请结合教练反馈调整。</p>
-<h3>视频来源与许可</h3><p>职业参照 <a href="https://commons.wikimedia.org/wiki/File:Bla%C5%BE_Rola_NCAAs_2013.webm" target="_blank" rel="noopener">Blaž Rola NCAAs 2013</a>，ZooTennis.com，<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>。另一段职业参照 <a href="https://commons.wikimedia.org/wiki/File:Maria_Sharapova_on_Amelia_Island.ogv" target="_blank" rel="noopener">Maria Sharapova on Amelia Island</a>，javajoba (Jack Kennard)，<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>。两段视频也用于示例，使用了裁切、镜像、静音、慢放和标注。球员未代言本网站。首页封面为 AI 生成的示意图。</p><p><a href="engine/APACHE-LICENSE.txt">MediaPipe / EfficientDet / TensorFlow.js / MoveNet</a> · <a href="engine/MP4-LICENSE.txt">mp4-muxer</a></p></template>
-<script type="module" src="app.js?v=20"></script></body></html>
+<h3>示范素材</h3><p>查看 9 位球员的<a href="credits.html" target="_blank" rel="noopener">实拍视频、照片来源与许可</a>。球员未代言本网站。首页封面为 AI 生成的示意图。</p><p><a href="engine/APACHE-LICENSE.txt">MediaPipe / EfficientDet / TensorFlow.js / MoveNet</a> · <a href="engine/MP4-LICENSE.txt">mp4-muxer</a></p></template>
+<script type="module" src="app.js?v=21"></script></body></html>

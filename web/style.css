@@ -42,17 +42,28 @@ fieldset{border:0;padding:0;margin:20px 0}legend,h3{font-weight:650;font-size:1.
 @media(max-width:440px){#checkout{padding:18px}#pay-code{width:148px}.pay-price span{font-size:.8rem}#recent{padding:15px}}
 
 /* Reference selector and review */
-.pros{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pro-picker{min-width:0;container-type:inline-size}
+.pros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .pros label{position:relative;min-width:0}
-.pros input{position:absolute;right:10px;top:10px;accent-color:var(--green);width:17px;height:17px;z-index:1}
-.pros span{display:grid;cursor:pointer;padding:4px 4px 11px;border-radius:14px;border:1px solid var(--line);overflow:hidden}
+.pros input{position:absolute;opacity:0;width:1px;height:1px}
+.pros span{display:grid;cursor:pointer;padding:3px 3px 6px;border-radius:12px;border:1px solid var(--line);overflow:hidden;text-align:center;line-height:1.45}
+.pros label:hover span{border-color:#6fa38c}
 .pros input:checked+span{border-color:var(--green);background:#e8f5e6;box-shadow:0 0 0 1px var(--green)}
+.pros input:checked+span:after{content:'✓';position:absolute;top:6px;right:6px;width:19px;line-height:19px;border-radius:50%;color:#123426;background:var(--lime);font-size:14px;font-weight:800}
 .pros input:focus-visible+span{outline:3px solid #69af8b;outline-offset:3px}
-.shot{background-repeat:no-repeat;background-size:700% auto;display:block;aspect-ratio:1.66;max-height:110px;width:100%;border-radius:10px;background-color:var(--ink)}
-.shot.rola{background-image:url(assets/rola.webp);background-position:100% 48.5%}
-.shot.sharapova{background-image:url(assets/sharapova.webp);background-position:16.667% 49%}
-.pros b,.pros em{padding-left:9px}.pros b{margin:8px 0 2px;font-size:1.02rem}
-.pros em{font-style:normal;color:var(--dim);font-size:.84rem}
+.shot{background:var(--ink) url(assets/roster.webp) no-repeat;background-size:300% 300%;display:block;aspect-ratio:7/4;width:100%;border-radius:8px}
+.pros b{margin:4px 0 1px;font-size:clamp(.72rem,4.55cqw,.96rem);font-weight:650}
+.pros em{font-style:normal;color:var(--dim);font-size:.76rem}
+.pros input:checked+span em{color:var(--green)}
+#ref-picture{position:relative;cursor:zoom-in;width:100%}
+.pro-photo{display:block;width:100%;aspect-ratio:512/578;background-size:200% 200%;background-repeat:no-repeat;border-radius:14px;background-color:#0b211b}
+.pro-photo.mirror{transform:scaleX(-1)}
+#ref-credit{display:inline-block;font-size:.78rem;color:var(--green);margin-top:10px;line-height:1.6;overflow-wrap:anywhere}
+#photo-dialog{width:min(94vw,550px);padding:14px}
+#photo-dialog .pro-photo{width:min(100%,56svh);margin:auto}
+#photo-dialog p{margin:10px 0 0}
+@media(max-width:620px){#ref-picture{display:block;max-width:320px;margin:auto}}
+@media(min-width:851px) and (min-height:630px){#edit .stage{position:sticky;top:12px}}
 #pair-note{font-size:.86rem;margin:10px 0;line-height:1.6}
 #edit aside>p{margin:8px 0 14px;font-size:.94rem}
 #edit fieldset{margin:15px 0}
@@ -153,9 +164,6 @@ fieldset{border:0;padding:0;margin:20px 0}legend,h3{font-weight:650;font-size:1.
  .jump{display:flex;justify-content:center;gap:24px;margin-top:8px;font-weight:620;font-size:.94rem;color:var(--green)}
  .jump a{padding:10px 5px}
  #ref-player{font-size:.87rem}
- .pros span{padding-bottom:10px}
- .pros em{font-size:.79rem}
- .shot{max-height:none}
 }
 @media(max-width:680px){
  #done .heading h1{font-size:1.45rem}
@@ -186,9 +194,20 @@ fieldset{border:0;padding:0;margin:20px 0}legend,h3{font-weight:650;font-size:1.
  .practice h3{font-size:1rem}
 }
 @media(max-width:375px){
- .pros{gap:7px}.pros b,.pros em{padding-left:3px}
+ .pros{gap:6px}
  #breakdown{grid-template-columns:repeat(2,minmax(0,1fr))}
  #breakdown button{min-height:44px;flex-direction:row;flex-wrap:wrap;justify-content:space-evenly;gap:2px}
  #breakdown span{font-size:.875rem}
  #breakdown small{padding-inline:3px}
 }
+
+/* Per-item media credits, also linked in the exported movie. */
+.sources{max-width:750px;padding:32px 0 56px;line-height:1.75;overflow-wrap:anywhere}
+.sources h1{font-size:1.75rem;margin:30px 0 14px}
+.sources p{margin:12px 0;color:var(--dim)}
+.sources section{margin:20px 0;border:1px solid var(--line);padding:18px 22px;background:white;border-radius:16px;scroll-margin-top:20px}
+.sources section:target{border-color:var(--green)}
+.sources h2{font-size:1.15rem}
+.sources ul{padding-left:20px;margin:8px 0}
+.sources li+li{margin-top:10px}
+.sources section a{color:var(--green)}
