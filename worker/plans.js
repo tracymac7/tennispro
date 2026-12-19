@@ -1,4 +1,10 @@
 // The merchant approved a single video at CNY 1.90. Only a matching real SKU can be sold.
+// Public price policy is independent of provider availability. It does not authorize a payment.
+export function unlockPolicy(env){
+  const points=Number(env.OPCPAY_POINTS_PER_VIDEO)
+  return {enabled:true,priceFen:190,unit:env.OPCPAY_POINTS_PER_VIDEO?'POINT':'COUNT',
+    units:Number.isSafeInteger(points) && points>0?points:1}
+}
 const flags=['entitlement_query','purchase_entry','consumption','purchase_request_query','transaction_query']
 export function matches(o,unit,units){
   return !!o && typeof o.sku_id==='string' && !!o.sku_id.trim() &&

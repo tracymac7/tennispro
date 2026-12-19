@@ -73,17 +73,17 @@ function harness(opts={}){
   }
   return {env,post,browser,balance,calls,buys,spent,db,fake}
 }
-test('default deployment is free, mock routes and cross-origin actions are never available',async()=>{
+test('only explicit free mode is free on the public site, mock and cross-origin actions are rejected',async()=>{
   const {env,calls,post}=harness()
   const config=async()=>await (await payments(new Request(origin+'/api/pay/config'),env)).json()
-  env.OPCPAY_MODE='off';assert.deepEqual(await config(),{enabled:false});env.OPCPAY_MODE='live'
+  env.OPCPAY_MODE='off';assert.deepEqual(await config(),{enabled:false,mode:'free'});env.OPCPAY_MODE='live'
   assert.equal((await post('mock')).code,404)
   assert.equal((await post('start',first,'',{},'https://example.com')).code,403)
   assert.equal((await post('start')).code,401)
   assert.equal((await post('device')).code,404)
-  env.OPCPAY_MODE='demo';assert.equal((await config()).enabled,false)
+  env.OPCPAY_MODE='demo';assert.equal((await config()).error,'offline')
   env.OPCPAY_MODE='live';delete env.opcpay_api_key
-  assert.equal((await config()).enabled,false)
+  assert.equal((await config()).error,'offline')
   assert.equal((await post('start')).code,503)
   assert.equal(calls.length,0)
 })
@@ -205,7 +205,9 @@ test('disabled or ambiguous plans and required capabilities never lead to a purc
   for(const opts of [{provider:false},{features:{entitlement_query:false}},{features:{purchase_entry:false}},
     {features:{consumption:false}},{product:{capability_status:'PENDING'}},{product:{charging_options:[sku,sku]}}]){
     const h=harness(opts)
-    assert.deepEqual(await (await payments(new Request(origin+'/api/pay/config'),h.env)).json(),{enabled:false})
+    assert.deepEqual(await (await payments(new Request(origin+'/api/pay/config'),h.env)).json(),
+      {enabled:true,priceFen:190,unit:'COUNT',units:1})
+    assert.equal(h.calls.length,0)
     assert.equal((await h.browser()('start')).error,'plan')
     assert.ok(h.calls.every(c=>c.method==='GET'))
     assert.equal(h.buys.size+h.spent.size,0)

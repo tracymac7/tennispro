@@ -1,5 +1,5 @@
 import {opcpay} from 'opcpay'
-import {inspect,matches} from './plans.js'
+import {inspect,matches,unlockPolicy} from './plans.js'
 
 const HOME='https://tennis.mistankite.com'
 const INDEX=/*INDEX_HTML*/ null
@@ -176,7 +176,6 @@ async function payload(request){
   }
   try{return JSON.parse(str)} catch {throw new PayError(400,'format')}
 }
-// Only public display data are cached per binding. Recheck before each operation.
 // A short per-binding cache limits provider requests during verification.
 // Expose only enumerated availability and the matched public offer, never SKU IDs or raw messages.
 const preflightCache=new WeakMap()
@@ -198,24 +197,18 @@ async function verify(env){
   preflightCache.set(env,{value,until:Date.now()+30000})
   return value
 }
-const displayCache=new WeakMap()
-async function display(env){
-  let cached=displayCache.get(env)
-  if(!cached || Date.now()>=cached.until){
-    const {plan}=await inspect(sdk(env),env)
-    cached={until:Date.now()+30000,value:plan?{enabled:true,...publicPlan(plan)}:{enabled:false}}
-    displayCache.set(env,cached)
-  }
-  return cached.value
-}
 export async function payments(request,env){
   const url=new URL(request.url),action=url.pathname.slice('/api/pay/'.length)
   try{
     const enabled=env.OPCPAY_MODE==='live' && !!env.opcpay_api_key && !!env.DB
     if(action==='config' && request.method==='GET'){
-      if(!enabled)return json({enabled:false})
+      // A provider lookup must never decide whether this page can download for free.
+      // prepare/start/unlock revalidate the actual offer before any provider write.
+      const preview=!env.OPCPAY_MODE && ['localhost','127.0.0.1','[::1]'].includes(url.hostname)
+      if(preview || env.OPCPAY_MODE==='off' || env.OPCPAY_MODE==='verify')return json({enabled:false,mode:'free'})
+      ensure(enabled,503,'offline')
       if(url.origin!==HOME)return json({enabled:true,canonical:HOME})
-      return json(await display(env))
+      return json(unlockPolicy(env))
     }
     if(action==='readiness' && request.method==='GET'){
       ensure(url.origin===HOME && env.OPCPAY_MODE==='verify' && env.opcpay_api_key && env.DB,404,'offline')
@@ -243,9 +236,9 @@ export default {
   async fetch(request,env){
     const url=new URL(request.url)
     if(url.pathname.startsWith('/api/pay/')) return payments(request,env)
-    if(env.OPCPAY_MODE==='live' && env.opcpay_api_key && url.origin!==HOME && url.pathname==='/') return Response.redirect(HOME+'/',302)
+    if(env.OPCPAY_MODE==='live' && env.opcpay_api_key && url.origin!==HOME && ['/', '/index.html'].includes(url.pathname)) return Response.redirect(HOME+'/',302)
     if((url.pathname==='/' || url.pathname==='/index.html') && INDEX)
-      return new Response(INDEX,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}})
+      return new Response(INDEX,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store'}})
     if(env.ASSETS) return env.ASSETS.fetch(request)
     return new Response('Not Found',{status:404})
   }

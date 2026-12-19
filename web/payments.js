@@ -8,7 +8,7 @@ const messages={
   session:'无法读取购买凭据。请允许本站使用 Cookie，返回原浏览器重试。已付款请勿重复购买。',
   owner:'此浏览器无法验证原订单。请回到付款时的浏览器，保留订单编号，不要重复付款。',
   storage:'本机无法暂存视频，请检查剩余空间或退出无痕模式。暂时未发起支付。',
-  offline:'支付尚未开启，暂时无需付款。',
+  offline:'暂时无法连接支付宝，请稍后重试。已付款请勿重复支付。',
   plan:'支付宝套餐尚未匹配，暂时无法下单。',
   limit:'查询过于频繁，请稍后再试。',
   expired:'原付款入口已过期。如已付款请查询解锁，切勿重复付款。',
@@ -20,8 +20,32 @@ const messages={
 }
 let current=null,restore,epoch=0,timer,expiry
 const timeout=ms=>typeof AbortSignal.timeout==='function'?AbortSignal.timeout(ms):undefined
-const config=fetch('/api/pay/config',{cache:'no-store',signal:timeout(15000)})
-  .then(r=>r.json()).catch(()=>({enabled:false}))
+// A missing or slow configuration is not an entitlement. Only an explicit
+// free policy, the built-in example or a server-confirmed unlock exposes a download.
+const lockedOffer=Object.freeze({enabled:true,priceFen:190,unit:'COUNT',units:1})
+const free=Object.freeze({enabled:false})
+async function configuration(){
+  try{
+    const response=await fetch('/api/pay/config',{cache:'no-store',signal:timeout(4000)})
+    if(response.status===404 && ['localhost','127.0.0.1','[::1]'].includes(location.hostname))return free
+    if(response.ok){
+      const cfg=await response.json()
+      if(cfg?.enabled===false && cfg.mode==='free')return free
+      if(cfg?.canonical==='https://tennis.mistankite.com' && location.origin!==cfg.canonical){
+        location.replace(cfg.canonical+location.search)
+        return lockedOffer
+      }
+      if(cfg?.enabled===true && cfg.priceFen===lockedOffer.priceFen &&
+        ((cfg.unit==='COUNT' && cfg.units===1) ||
+         (cfg.unit==='POINT' && Number.isSafeInteger(cfg.units) && cfg.units>0)))return cfg
+    }
+  }catch{ /* The checkout can still contact the server when the user clicks. */ }
+  return lockedOffer
+}
+function notice(cfg){
+  $('payNotice').hidden=!cfg.enabled
+  if(cfg.enabled)$('payNotice').textContent='首次观看免费 · '+price(cfg)+'/条解锁回放、下载和分享 · 免登录'
+}
 async function request(action,review){
   const response=await fetch('/api/pay/'+action,{
     method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
@@ -90,13 +114,20 @@ function update(){
   note.textContent=locked?(current.seen?'首次观看已结束。解锁后可反复回看。':'首次观看免费 · 回放、下载和分享 '+fee):'已解锁 · 可回放、下载和分享'
   replay.hidden=!locked || !current.seen
   replay.textContent=fee+' 解锁回放'
-  $('storage-tip').textContent=current?.saved?'本机暂存 7 天，请尽快下载。清除浏览器数据后无法恢复。':'离开网页前请保存，网站不会保留成片。'
-  $('save').querySelector('span').textContent=locked?fee+' 解锁并下载':current?.saveText||'下载视频'
-  if(locked) $('save').removeAttribute('href')
-  else if(current) $('save').href=current.href
-  $('save').tabIndex=0
-  if(locked)$('save').setAttribute('role','button')
-  else $('save').removeAttribute('role')
+  $('storage-tip').textContent=locked?'支持支付宝付款 · 无需登录，付款后请返回此浏览器。':
+    current.saved?'本机暂存 7 天，请尽快下载。清除浏览器数据后无法恢复。':'离开网页前请保存，网站不会保留成片。'
+  const save=$('save')
+  save.querySelector('span').textContent=locked?fee+' 解锁并下载':current.download.label
+  save.querySelector('use').setAttribute('href',locked?'#lock':'#download')
+  save.tabIndex=0
+  if(locked){
+    save.removeAttribute('href');save.removeAttribute('download')
+    save.setAttribute('role','button')
+  }else{
+    save.href=current.download.href;save.download=current.download.name
+    save.removeAttribute('role')
+  }
+  $('share').textContent=locked?'解锁后分享':'保存或分享'
   $('save').onkeydown=event=>{
     if(current?.locked && ['Enter',' '].includes(event.key)){event.preventDefault();show()}
   }
@@ -165,7 +196,10 @@ async function submit(op){
       if(tag!==epoch)return
     }
     action.hidden=check.hidden=true
-    if(result.state==='unlocked')return await unlock(c)
+    if(result.state==='unlocked'){
+      if(!result.reference || result.reference!==c.record.reference)throw Error('unavailable')
+      return await unlock(c)
+    }
     if(result.state==='ready'){
       hideCode()
       if(result.unit!==c.cfg.unit || result.units!==c.cfg.units || result.priceFen!==c.cfg.priceFen)throw Error('plan')
@@ -215,10 +249,8 @@ function show(){
 export const checkout={
   init(onRestore){
     restore=onRestore
-    config.then(async cfg=>{
-      if(cfg.enabled && cfg.canonical){location.replace(cfg.canonical);return}
-      $('payNotice').hidden=!cfg.enabled
-      if(cfg.enabled)$('payNotice').textContent='首次观看免费 · '+price(cfg)+'/条解锁回放、下载和分享 · 免登录'
+    configuration().then(async cfg=>{
+      notice(cfg)
       const query=new URLSearchParams(location.search)
       await historyList()
       if(cfg.enabled && query.get('pay')==='return'){
@@ -236,7 +268,7 @@ export const checkout={
     check.onclick=()=>submit('check')
     window.addEventListener('pageshow',()=>{if(modal.open && current?.saved && !check.hidden)submit('check')})
     document.addEventListener('visibilitychange',()=>{if(!document.hidden && modal.open && current?.saved && !check.hidden)submit('check')})
-    $('save').onclick=e=>{if(current?.locked){e.preventDefault();show()}}
+    $('save').onclick=e=>{if(!current || current.locked){e.preventDefault();show()}}
     replay.onclick=show
     out.addEventListener('ended',()=>{
       if(current?.locked){current.seen=true;update()}
@@ -245,18 +277,22 @@ export const checkout={
       if(current?.locked && current.seen){out.pause();show()}
     })
   },
-  async attach(data,stored){
-    const cfg=await config
-    const paidMode=!data.demo && cfg.enabled===true && Number.isSafeInteger(cfg.priceFen) && cfg.priceFen>0 &&
-      ['COUNT','POINT'].includes(cfg.unit) && Number.isSafeInteger(cfg.units) && cfg.units>0
-    current={cfg,paidMode,locked:paidMode,seen:!!stored,saved:!!stored,
-      href:$('save').href,saveText:$('save').querySelector('span').textContent,
+  async attach(data,stored,download){
+    const tag=epoch
+    const cfg=data.demo===true?free:await configuration()
+    if(tag!==epoch)return
+    if(!data.demo)notice(cfg)
+    const paidMode=cfg.enabled
+    current={cfg,paidMode,locked:paidMode,seen:!!stored,saved:!!stored,download,
       record:stored||{...data,review:paidMode?crypto.randomUUID().replaceAll('-',''):null,created:Date.now()}}
     update()
     if(stored && paidMode)show()
   },
-  allowed(){if(current?.locked){show();return false}return true},
+  allowed(){if(!current || current.locked){show();return false}return true},
   chapter(){if(current?.locked && current.seen){show();return false}return true},
   history:historyList,
-  clear(){dismiss();current=null;replay.hidden=note.hidden=true}
+  clear(){
+    dismiss();current=null;replay.hidden=note.hidden=true
+    $('save').removeAttribute('href');$('save').removeAttribute('download')
+  }
 }

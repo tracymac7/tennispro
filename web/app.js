@@ -1,5 +1,5 @@
 import {analyse,choose,track,candidates,clamp} from './analysis.js'
-import {checkout} from './payments.js?v=15'
+import {checkout} from './payments.js?v=16'
 import {render} from './movie.js'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),slider=$('seek'),file=$('file')
@@ -199,8 +199,7 @@ async function showResult(blob,report,hand,check,restored=null){
  resultURL=URL.createObjectURL(blob)
  const ext=blob.type.includes('mp4')?'mp4':'webm',name='RallyLens-'+Date.now()+'.'+ext
  out.src=resultURL
- $('save').href=resultURL;$('save').download=name
- $('save').querySelector('span').textContent='下载 '+ext.toUpperCase()+' 视频 · '+(blob.size/1048576).toFixed(1)+' MB'
+ const download={href:resultURL,name,label:'下载 '+ext.toUpperCase()+' 视频 · '+(blob.size/1048576).toFixed(1)+' MB'}
  $('who').textContent=(demo?'示例':'个人分析')+' / '+(hand==='right'?'右手':'左手')+'正手 · '+nullAt.toFixed(2)+' 秒'
  $('focus').textContent='重点练习 · '+report.top.title
  $('drill').textContent=report.top.drill
@@ -218,7 +217,7 @@ async function showResult(blob,report,hand,check,restored=null){
  $('share').onclick=()=>checkout.allowed()&&navigator.share({files}).catch(e=>{if(e.name!=='AbortError')notice(Error('无法调用分享菜单，请点下载视频。'))})
  check()
  $('redo').hidden=!!restored
- await checkout.attach({blob,report,hand,time:nullAt,demo},restored)
+ await checkout.attach({blob,report,hand,time:nullAt,demo},restored,download)
  check();screen('done');out.muted=true
  if(!restored)out.play().catch(()=>{})
 
