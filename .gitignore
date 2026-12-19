@@ -12,3 +12,4 @@ upload/
 /.wrangler/
 .dev.vars*
 *.pem
+!.env.example

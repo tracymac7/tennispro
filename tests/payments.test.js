@@ -1,4 +1,5 @@
-import test from 'node:test'
+import test,{afterEach,mock} from 'node:test'
+afterEach(()=>mock.restoreAll())
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,readdirSync} from 'node:fs'
@@ -9,32 +10,40 @@ const sku={sku_id:'one',currency:'CNY',price:'2.90',quota_amount:1,quota_unit:'C
 function harness(opts={}){
   const db=new DatabaseSync(':memory:')
   for(const f of readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('drizzle/'+f,'utf8'))
-  const env={OPCPAY_MODE:'live',opcpay_api_key:'test-only',
+  const env={OPCPAY_MODE:'live',opcpay_api_key:crypto.randomUUID(),
     DB:{prepare:sql=>({bind:(...args)=>({first:()=>db.prepare(sql).get(...args),run:()=>db.prepare(sql).run(...args)})})}}
   const calls=[], buys=new Map(), spent=new Map()
   const balance={value:0}
+  const choice={...sku,...opts.sku}
+  let next=0
   const fake=async (url,init)=>{
     const path=url.split('/api/pay/v1')[1],body=init.body?JSON.parse(init.body):{}
-    assert.equal(init.headers.Authorization,'Bearer test-only')
-    calls.push({path,body})
+    assert.equal(url,'https://ai6666.com/opcpay/api/pay/v1'+path)
+    assert.equal(init.headers.Authorization,'Bearer '+env.opcpay_api_key)
+    assert.equal(init.redirect,'error')
+    calls.push({path,body,method:init.method})
     const id=body.idempotency_key
     switch(path){
-      case '/product': return Response.json({capability_status:'ENABLED',billing_mode:'QUANTITY',quota_unit:'COUNT',charging_options:[{...sku,...opts.sku}]})
+      case '/capabilities':return Response.json({provider_configured:opts.provider??true,capabilities:{
+        entitlement_query:true,purchase_entry:true,consumption:true,purchase_request_query:true,...opts.features}})
+      case '/product':return Response.json({capability_status:'ENABLED',billing_mode:'QUANTITY',quota_unit:choice.quota_unit,charging_options:[choice],...opts.product})
       case '/purchase':
-        if(!buys.has(id))buys.set(id,{status:'READY',idempotency_key:id,purchase_url:opts.link||'https://render.alipay.com/x',charging_option:sku})
+        if(!buys.has(id))buys.set(id,{status:'READY',idempotency_key:id,purchase_url:opts.link||'https://render.alipay.com/x',charging_option:choice})
         if(opts.dropBuy){opts.dropBuy=false;throw Error('timeout')}
         return Response.json(buys.get(id))
-      case '/purchase/query':return Response.json({response:buys.get(id)})
-      case '/access':return Response.json({access_granted:balance.value>0,requires_consumption:true,remaining:balance.value,quota_unit:'COUNT',...opts.access})
+      case '/purchase/query':return Response.json({kind:'purchase',user_id:body.user_id,idempotency_key:id,response:buys.get(id)})
+      case '/access':return Response.json({access_granted:balance.value>=body.amount,decision:balance.value>=body.amount?'ALLOW':'PURCHASE_REQUIRED',requires_consumption:true,remaining:balance.value,quota_unit:choice.quota_unit,...opts.access})
       case '/consumption':
+        if(opts.unknown)return Response.json({status:'UNKNOWN',idempotency_key:id})
+        if(opts.envelope)return Response.json({kind:'consume',user_id:body.user_id,idempotency_key:id,response:spent.get(id)})
         if(!spent.has(id))return Response.json({},{status:404})
         return Response.json(spent.get(id))
       case '/consume':{
         if(opts.beforeSend){opts.beforeSend=false;throw Error('unavailable')}
         if(!spent.has(id)){
-          assert.ok(balance.value>0)
-          balance.value--
-          spent.set(id,{status:'SUCCEEDED',confirmed:true,consumed:1,quota_unit:'COUNT',idempotency_key:id,...opts.result})
+          assert.ok(balance.value>=body.amount)
+          balance.value-=body.amount
+          spent.set(id,{status:'SUCCEEDED',confirmed:true,consumed:body.amount,quota_unit:choice.quota_unit,idempotency_key:id,...opts.result})
         }
         if(opts.drop){opts.drop=false;throw Error('client timeout')}
         return Response.json(spent.get(id))
@@ -42,22 +51,28 @@ function harness(opts={}){
     }
     throw Error(path)
   }
-  async function post(action,review=first,cookie='',extra={},withOrigin=origin){
+  // Mock the network boundary. All paths, request formats and headers come from the real SDK.
+  mock.method(globalThis,'fetch',fake)
+  async function post(action,review=first,user='',extra={},withOrigin=origin){
+    const headers={origin:withOrigin,'content-type':'application/json',cookie:'__Host-rl-checkout='+first+second}
+    if(user)Object.assign(headers,{'oai-authenticated-user-id':user,'oai-authenticated-user-email':'login@example.invalid'})
     const response=await payments(new Request(origin+'/api/pay/'+action,{
-      method:'POST',headers:{origin:withOrigin,cookie,'content-type':'application/json'},
-      body:JSON.stringify({...(action==='device'?{}:{review}),...extra})}),env,fake)
-    return {...await response.json(),code:response.status,cookie:response.headers.get('set-cookie')?.split(';')[0]}
+      method:'POST',headers,body:JSON.stringify({review,...extra})}),env)
+    const data=await response.text()
+    assert.ok(!data.includes(env.opcpay_api_key))
+    return {...JSON.parse(data),code:response.status}
   }
-  async function login(){const init=await post('device');assert.ok(init.cookie?.startsWith('__Host-rl-checkout='));return (a,id=first,extra={},host=origin)=>post(a,id,init.cookie,extra,host)}
+  function login(user='user-'+(++next)){return (a,id=first,extra={},host=origin)=>post(a,id,user,extra,host)}
   return {env,post,login,balance,calls,buys,spent,db,fake}
 }
 test('default deployment is free, mock routes and cross-origin actions are never available',async()=>{
   const {env,calls,post}=harness()
   const config=async()=>await (await payments(new Request(origin+'/api/pay/config'),env)).json()
-  assert.deepEqual(await config(),{enabled:true,canonical:null,priceFen:290})
+  env.OPCPAY_MODE='off';assert.deepEqual(await config(),{enabled:false});env.OPCPAY_MODE='live'
   assert.equal((await post('mock')).code,404)
-  assert.equal((await post('device',first,'',{},'https://example.com')).code,403)
-  assert.equal((await post('start')).code,403)
+  assert.equal((await post('start',first,'',{},'https://example.com')).code,403)
+  assert.equal((await post('start')).code,401)
+  assert.equal((await post('device')).code,404)
   env.OPCPAY_MODE='demo';assert.equal((await config()).enabled,false)
   env.OPCPAY_MODE='live';delete env.opcpay_api_key
   assert.equal((await config()).enabled,false)
@@ -77,7 +92,7 @@ test('one confirmed use per video, including simultaneous clicks, reload and dif
   assert.equal((await a('start',first,{user_id:'test',price:1})).code,400)
   const purchase=h.calls.find(c=>c.path==='/purchase').body
   assert.equal(purchase.sku_id,'one')
-  assert.equal(purchase.callback_url,origin+'/?pay=return')
+  assert.equal(purchase.callback_url,origin+'/?pay=return&review='+first)
   h.balance.value=1
   assert.equal((await a('check')).state,'ready')
   assert.equal(h.spent.size,0)
@@ -138,20 +153,113 @@ test('mismatched and uncertain consumption results never grant or trigger a new 
     assert.equal(h.db.prepare('SELECT granted FROM pay_reviews').get().granted,null)
   }
 })
-test('device and IP retries are limited without storing raw addresses',async t=>{
+test('IP retries are limited without storing raw addresses',async t=>{
   t.mock.method(Date,'now',()=>1712345600000)
   const h=harness(),go=await h.login()
-  for(let i=0;i<59;i++)await go('check')
+  for(let i=0;i<60;i++)await go('check')
   assert.equal((await go('check')).code,429)
   assert.equal(h.calls.length,0)
 })
 test('readiness verifies the configured product without making payment available',async()=>{
   const h=harness()
   h.env.OPCPAY_MODE='verify'
-  const res=await payments(new Request(origin+'/api/pay/readiness'),h.env,h.fake)
-  assert.deepEqual(await res.json(),{ready:true,priceFen:290,count:1,charging:false})
+  const res=await payments(new Request(origin+'/api/pay/readiness'),h.env)
+  assert.deepEqual(await res.json(),{ready:true,priceFen:290,unit:'COUNT',units:1,charging:false,provider:true,
+    status:'ENABLED',offers:1,features:{purchase_entry:true,entitlement_query:true,consumption:true,
+      purchase_request_query:true,transaction_query:false}})
   assert.equal((await h.post('start')).code,503)
-  assert.deepEqual(h.calls.map(x=>x.path),['/product'])
+  assert.deepEqual(h.calls.map(x=>x.path),['/capabilities','/product'])
+  assert.ok(h.calls.every(c=>c.method==='GET'))
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_buyers').get().n,0)
   assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_reviews').get().n,0)
+})
+test('disabled or ambiguous plans and required capabilities never lead to a purchase',async()=>{
+  for(const opts of [{provider:false},{features:{entitlement_query:false}},{features:{purchase_entry:false}},
+    {features:{consumption:false}},{product:{capability_status:'PENDING'}},{product:{charging_options:[sku,sku]}}]){
+    const h=harness(opts)
+    assert.deepEqual(await (await payments(new Request(origin+'/api/pay/config'),h.env)).json(),{enabled:false})
+    assert.equal((await h.login()('start')).error,'plan')
+    assert.ok(h.calls.every(c=>c.method==='GET'))
+    assert.equal(h.buys.size+h.spent.size,0)
+  }
+})
+test('server login alone selects buyer, including a new session with that account',async()=>{
+  const h=harness(),go=h.login('alice')
+  for(const field of ['price','amount','user_id','sku_id','paid','callback_url','idempotency_key']){
+    assert.equal((await go('start',first,{[field]:1})).code,400)
+  }
+  assert.equal(h.calls.length,0)
+  const start=await go('start')
+  assert.equal((await h.login('alice')('check')).reference,start.reference)
+  assert.equal((await h.login('bob')('check')).error,'owner')
+  assert.ok(!JSON.stringify(h.calls).includes('alice') && !JSON.stringify(h.calls).includes('login@'))
+  assert.deepEqual(h.calls.slice(0,4).map(c=>c.path),['/capabilities','/product','/access','/purchase'])
+})
+test('disabled purchase lookup falls back only to the original purchase and all original parameters',async()=>{
+  const h=harness({features:{purchase_request_query:false},dropBuy:true}),go=h.login()
+  assert.equal((await go('start')).code,503)
+  assert.equal((await go('start')).state,'waiting')
+  assert.equal(h.buys.size,1)
+  assert.ok(!h.calls.some(c=>c.path==='/purchase/query'))
+  const calls=h.calls.filter(c=>c.path==='/purchase')
+  assert.equal(calls.length,2)
+  assert.deepEqual(calls[0].body,calls[1].body)
+})
+test('explicit POINT selection uses exactly the server-configured amount throughout',async()=>{
+  const h=harness({sku:{quota_unit:'POINT',quota_amount:30}}),go=h.login()
+  h.env.OPCPAY_POINTS_PER_VIDEO='30'
+  assert.equal((await go('start')).error,'plan')
+  h.env.OPCPAY_SKU_ID='one'
+  h.balance.value=29
+  assert.equal((await go('start')).state,'waiting')
+  h.balance.value=30
+  const ready=await go('check')
+  assert.equal(ready.units,30)
+  assert.equal(ready.unit,'POINT')
+  assert.equal((await go('unlock')).state,'unlocked')
+  assert.equal(h.balance.value,0)
+  assert.ok(h.calls.filter(c=>['/access','/consume'].includes(c.path)).every(c=>c.body.amount===30))
+})
+test('denied, contradictory or indeterminate access never starts checkout or consumes',async()=>{
+  for(const access of [{decision:'DENY'},{decision:'UNKNOWN'},{decision:'PURCHASE_REQUIRED',remaining:2},
+    {decision:'ALLOW',access_granted:true,requires_consumption:false,remaining:2},{quota_unit:'POINT'}]){
+    const h=harness({access}),go=h.login()
+    assert.ok((await go('start')).code>=400)
+    assert.ok((await go('unlock')).code>=400)
+    assert.equal(h.buys.size+h.spent.size,0)
+  }
+})
+test('a crash during local delivery recovers the confirmed record, with no second debit',async()=>{
+  const h=harness({envelope:true}),go=h.login('player')
+  h.balance.value=1
+  await go('start')
+  h.db.exec("CREATE TRIGGER failed BEFORE UPDATE OF granted ON pay_reviews BEGIN SELECT RAISE(ABORT,'offline'); END")
+  assert.equal((await go('unlock')).code,503)
+  assert.equal(h.balance.value,0)
+  h.db.exec('DROP TRIGGER failed')
+  assert.equal((await h.login('player')('check')).state,'unlocked')
+  assert.equal(h.calls.filter(c=>c.path==='/consume').length,1)
+  assert.ok(h.db.prepare('SELECT receipt,granted FROM pay_reviews').get().granted)
+})
+test('UNKNOWN recovery uses same ID and never blindly debits on a page return',async()=>{
+  const h=harness({drop:true,unknown:true}),go=h.login()
+  h.balance.value=1
+  await go('start')
+  assert.equal((await go('unlock')).state,'pending')
+  h.db.exec('UPDATE pay_reviews SET attempted=1')
+  assert.equal((await go('check')).state,'pending')
+  assert.equal(h.calls.filter(c=>c.path==='/consume').length,1)
+  assert.equal((await go('unlock')).state,'unlocked')
+  const debits=h.calls.filter(c=>c.path==='/consume')
+  assert.deepEqual(debits[0].body,debits[1].body)
+  assert.equal(h.spent.size,1)
+})
+test('preflight with a rejected key strips provider error contents and creates no records',async()=>{
+  const h=harness()
+  h.env.OPCPAY_MODE='verify'
+  mock.method(globalThis,'fetch',async()=>Response.json({error:h.env.opcpay_api_key},{status:401}))
+  const req=new Request(origin+'/api/pay/readiness')
+  assert.deepEqual(await (await payments(req,h.env)).json(),{ready:false,charging:false,issue:'authorization'})
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_limits').get().n,0)
+  assert.equal(h.db.prepare('SELECT count(*) AS n FROM pay_buyers').get().n,0)
 })

@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6f8f5">
 <title>拍序 RallyLens · 网球正手分析</title>
 <meta name="description" content="上传你的网球视频，同步对比职业球员，从屈膝到随挥看懂发力链，生成可下载的中文分析短片。">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=11">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=12">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
 <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="3"/><path d="m17 10 5-3v10l-5-3"/></symbol>
@@ -34,7 +34,7 @@
  <h2 id="recent-title">本机的解锁记录</h2><div id="recent-list"></div>
  <small>仅此浏览器可恢复。成片在本机暂存 7 天，请及时下载。</small>
 </section>
-<div id="payNotice" hidden>首次观看免费 · 每条 ¥2.90 解锁回放、下载和分享</div>
+<div id="payNotice" hidden></div>
 <div class="features">
 <article><svg><use href="#swing"/></svg><div><h2>发力链拆解</h2><p>标出膝、髋、肩和手腕的位置，分段回看从蓄力到随挥的动作。</p></div></article>
 <article><svg><use href="#split"/></svg><div><h2>职业球员同步对比</h2><p>以触球为起点对齐两段实拍，和罗拉的正手并排慢放。</p></div></article>
@@ -76,9 +76,10 @@
 <div class="pay-head"><span>RALLYLENS　/　单条解锁</span><button type="button" id="pay-close" aria-label="关闭支付窗口">×</button></div>
 <h2 id="offer-title">保留这次正手分析</h2>
 <p class="pay-benefits">回放、下载和分享，一次解锁这条视频。</p>
-<div class="pay-price"><b>¥2.90</b><span>1 条视频 · 不自动续费</span></div>
+<div class="pay-price"><b id="pay-amount"></b><span>1 条视频 · 不自动续费</span></div>
 <p id="pay-status" role="status" aria-live="polite"></p>
 <canvas id="pay-code" role="img" aria-label="用支付宝扫码付款" hidden></canvas>
+<a class="btn dark" id="pay-login" target="_top" hidden>登录 ChatGPT 继续</a>
 <a class="btn dark" id="pay-link" target="_blank" rel="noopener noreferrer" hidden>打开支付宝付款</a>
 <button type="button" id="pay-action" class="btn dark" hidden></button>
 <button type="button" id="pay-check" class="quiet" hidden>我已付款，查询解锁</button>
@@ -87,8 +88,8 @@
 </dialog>
 <dialog id="modal"><div id="info"></div><form method="dialog"><button class="btn dark">知道了</button></form></dialog>
 <template id="guide-text"><h2>让全身始终留在画面里</h2><p>用固定机位横拍，站在球员持拍侧的斜前或斜后方。拍到头顶、双脚和挥拍范围，球员最好占画面高度的一半以上。</p><p>选光线充足的场地，保留一次清晰的正手击球和前后各一秒。建议录制 5 至 15 秒，每秒 30 帧或以上。镜像自拍视频请先翻回原方向。</p><p>选中球碰拍的瞬间，再指定持拍手。可以反复选帧，逐球生成。</p></template>
-<template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>支付功能开放后，发起解锁时浏览器会在本地暂存这条成片和分析，7 天后再次打开网站时清理。可在首页手动移除。服务器仅记录购买身份、随机视频编号、订单及核销结果。购买凭据保存在当前浏览器，换设备或清除数据后无法恢复。支付由一人付和支付宝处理。</p><p>成片包含原视频画面，请先征得出镜人同意。离开页面前记得下载，使用系统分享时由你选择接收方。</p></template>
+<template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>支付功能开放后，发起解锁时浏览器会在本地暂存这条成片和分析，7 天后再次打开网站时清理。可在首页手动移除。服务器仅记录购买身份、随机视频编号、订单及核销结果。购买时需登录 ChatGPT。服务器用登录身份对应的内部编号查询权益，不向支付平台提供登录邮箱。换设备或清除浏览器数据后无法恢复成片。支付由一人付和支付宝处理。</p><p>成片包含原视频画面，请先征得出镜人同意。离开页面前记得下载，使用系统分享时由你选择接收方。</p></template>
 <template id="about-text"><h2>如何看这份分析</h2><p>当前版本分析单次底线正手。系统根据手腕相对躯干的移动推荐候选时间，触球点以你确认的位置为准。双方按相同的相对时间采样，左手职业示范可镜像为右手。</p>
 <p>MediaPipe Pose 或 MoveNet 估算二维关键点，规则比较同一人不同阶段的变化。画面中的肩宽变化仅作转体线索。两人的机位、身材、来球和站位不同，示范只供对照。请结合教练反馈调整。</p>
 <h3>视频来源与许可</h3><p>职业参照 <a href="https://commons.wikimedia.org/wiki/File:Bla%C5%BE_Rola_NCAAs_2013.webm" target="_blank" rel="noopener">Blaž Rola NCAAs 2013</a>，ZooTennis.com，<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>。示例输入 <a href="https://commons.wikimedia.org/wiki/File:Maria_Sharapova_on_Amelia_Island.ogv" target="_blank" rel="noopener">Maria Sharapova on Amelia Island</a>，javajoba (Jack Kennard)，<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>。使用了裁切、静音、慢放和标注。球员未代言本网站。首页封面为 AI 生成的示意图。</p><p><a href="engine/APACHE-LICENSE.txt">MediaPipe / TensorFlow.js / MoveNet</a> · <a href="engine/MP4-LICENSE.txt">mp4-muxer</a></p></template>
-<script type="module" src="app.js?v=11"></script></body></html>
+<script type="module" src="app.js?v=12"></script></body></html>

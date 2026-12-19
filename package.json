@@ -1,12 +1,29 @@
 {
-  "name":"rallylens-tennispro","private":true,"type":"module","version":"1.1.0",
-  "engines":{"node":">=22.13"},
-  "scripts":{
-    "test":"node --test tests/*.test.js",
-    "dev":"node scripts/dev.mjs",
-    "start":"npm run dev",
-    "build":"node scripts/build.mjs",
-    "db:generate":"drizzle-kit generate"
+  "name": "rallylens-tennispro",
+  "private": true,
+  "type": "module",
+  "version": "1.1.0",
+  "engines": {
+    "node": ">=22.13"
   },
-  "devDependencies":{"drizzle-kit":"0.31.10","drizzle-orm":"0.45.2","wrangler":"4.92.0","uqr":"0.1.2"}
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "dev": "node scripts/dev.mjs",
+    "start": "npm run dev",
+    "build": "node scripts/build.mjs",
+    "db:generate": "drizzle-kit generate",
+    "pay:check": "node scripts/opcpay-check.mjs",
+    "test:worker": "workerd test tests/payment-runtime.capnp"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.10",
+    "drizzle-orm": "0.45.2",
+    "esbuild": "0.25.12",
+    "uqr": "0.1.2",
+    "workerd": "1.20260515.1",
+    "wrangler": "4.92.0"
+  },
+  "dependencies": {
+    "opcpay": "0.3.5"
+  }
 }

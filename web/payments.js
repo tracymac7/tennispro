@@ -2,9 +2,12 @@
 const $ = id=>document.getElementById(id)
 const out=$('output'), modal=$('checkout'), link=$('pay-link'), action=$('pay-action'), check=$('pay-check')
 const note=$('access-note'), qr=$('pay-code'), status=$('pay-status'), replay=$('replay')
+const login=$('pay-login')
+const price=cfg=>'¥'+(cfg.priceFen/100).toFixed(2)
+const quota=cfg=>cfg.units+(cfg.unit==='POINT'?' 积分':' 次')
 const messages={
-  device:'浏览器未保留购买凭据。请允许本站使用 Cookie，并返回原浏览器查询。',
-  owner:'购买凭据不匹配，请回到发起付款的浏览器。不要重复付款。',
+  login:'请登录 ChatGPT 以查询你的可用权益。登录后会返回这条视频。',
+  owner:'当前账号与本条记录不匹配，请用原购买账号登录。不要重复付款。',
   storage:'本机无法暂存视频，请检查剩余空间或退出无痕模式。暂时未发起支付。',
   offline:'支付尚未开启，暂时无需付款。',
   plan:'支付宝套餐尚未匹配，暂时无法下单。',
@@ -22,7 +25,7 @@ const config=fetch('/api/pay/config',{cache:'no-store',signal:timeout(6000)})
 async function request(action,review){
   const response=await fetch('/api/pay/'+action,{
     method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(review?{review}:{}),signal:timeout(30000)
+    body:JSON.stringify({review}),signal:timeout(30000)
   })
   const body=await response.json()
   if(!response.ok)throw Error(body.error||'unavailable')
@@ -70,14 +73,14 @@ async function historyList(){
   $('recent').hidden=!list.childElementCount
 }
 function update(){
-  const locked=current?.locked
+  const locked=current?.locked, fee=locked?price(current.cfg):''
   out.loop=!locked
   note.hidden=!current?.paidMode
-  note.textContent=locked?(current.seen?'首次观看已结束。解锁后可反复回看。':'首次观看免费 · 回放、下载和分享 ¥2.90'):'已解锁 · 可回放、下载和分享'
+  note.textContent=locked?(current.seen?'首次观看已结束。解锁后可反复回看。':'首次观看免费 · 回放、下载和分享 '+fee):'已解锁 · 可回放、下载和分享'
   replay.hidden=!locked || !current.seen
-  replay.textContent='¥2.90 解锁回放'
+  replay.textContent=fee+' 解锁回放'
   $('storage-tip').textContent=current?.saved?'本机暂存 7 天，请尽快下载。清除浏览器数据后无法恢复。':'离开网页前请保存，网站不会保留成片。'
-  $('save').querySelector('span').textContent=locked?'¥2.90 解锁并下载':current?.saveText||'下载视频'
+  $('save').querySelector('span').textContent=locked?fee+' 解锁并下载':current?.saveText||'下载视频'
   if(locked) $('save').removeAttribute('href')
   else if(current) $('save').href=current.href
   $('save').tabIndex=0
@@ -89,6 +92,7 @@ function update(){
 }
 function stopTimers(){clearTimeout(timer);clearTimeout(expiry)}
 function hideCode(){
+  login.hidden=true;login.removeAttribute('href')
   link.hidden=qr.hidden=true;link.removeAttribute('href');qr.width=1
 }
 function button(title,fn){
@@ -132,15 +136,13 @@ async function submit(op){
   if(!c?.locked || c.busy || !modal.open)return
   c.busy=true;clearTimeout(timer)
   action.disabled=check.disabled=true
-  status.textContent=op==='start'?'正在准备支付宝订单…':'正在核对解锁状态…'
+  status.textContent=op==='start'?'正在查询账号额度…':'正在核对解锁状态…'
   try{
     if(!c.saved){
       await local('put',c.record)
       if(tag!==epoch)return
       c.saved=true;update()
     }
-    if(tag!==epoch)return
-    if(op==='start')await request('device')
     if(tag!==epoch)return
     const result=await request(op,c.record.review)
     if(tag!==epoch)return
@@ -154,11 +156,16 @@ async function submit(op){
     if(result.state==='unlocked')return await unlock(c)
     if(result.state==='ready'){
       hideCode()
-      status.textContent='已确认 1 次可用权益，解锁本条后不再重复扣次。'
-      button('使用 1 次解锁本条',()=>submit('unlock'))
+      if(result.unit!==c.cfg.unit || result.units!==c.cfg.units || result.priceFen!==c.cfg.priceFen)throw Error('plan')
+      status.textContent='可用额度充足。解锁这条视频将扣除 '+quota(result)+'，之后回看不再扣减。'
+      button('使用 '+quota(result)+'解锁本条',()=>submit('unlock'))
     }else if(result.state==='pending'){
       hideCode();status.textContent=messages.pending
       button('重新核验这次解锁',()=>submit('unlock'))
+    }else if(result.state==='insufficient'){
+      hideCode()
+      status.textContent='可用额度不足，可购买 '+quota(c.cfg)+'解锁这条视频。'
+      button('支付宝购买 '+price(c.cfg),()=>submit('start'))
     }else if(result.state==='waiting'){
       if(result.url) await showCode(result.url,result.expires,tag)
       if(tag!==epoch)return
@@ -170,11 +177,17 @@ async function submit(op){
   }catch(e){
     if(tag!==epoch)return
     status.textContent=messages[e.message]||messages.unavailable
-    if(['plan','link','expired','review','owner','device'].includes(e.message))hideCode()
-    if(e.message==='missing'){status.textContent='这条视频尚未创建订单，可继续购买。';button('准备支付宝订单',()=>submit('start'))}
+    if(e.message==='login'){
+      hideCode();action.hidden=check.hidden=true
+      login.href='/signin-with-chatgpt?return_to='+encodeURIComponent('/?pay=resume&review='+c.record.review)
+      login.hidden=false
+      return
+    }
+    if(['plan','link','expired','review','owner'].includes(e.message))hideCode()
+    if(e.message==='missing'){status.textContent='这条视频还没有解锁记录，请先查询账号额度。';button('查询额度并继续',()=>submit('start'))}
     else if(!['owner','review','expired'].includes(e.message))button('重试',()=>submit(op))
     else action.hidden=true
-    check.hidden=!c.saved || ['owner','review','device'].includes(e.message)
+    check.hidden=!c.saved || ['owner','review','missing'].includes(e.message)
   }finally{if(tag===epoch){c.busy=false;action.disabled=check.disabled=false}}
 }
 function show(){
@@ -183,10 +196,11 @@ function show(){
   out.pause();epoch++;c.rounds=0
   hideCode();reference(c.record.reference)
   action.disabled=check.disabled=false;check.hidden=true
-  status.textContent='本条首次观看免费。付款后可在本机反复回看。'
-  button('支付宝解锁 ¥2.90',()=>submit('start'))
+  $('pay-amount').textContent=price(c.cfg)
+  status.textContent='先查询账号额度。额度不足时，可用支付宝购买 '+quota(c.cfg)+'。'
+  button('查询额度并继续',()=>submit('start'))
   modal.showModal()
-  if(c.saved) submit('check')
+  if(c.saved)submit('check')
 }
 export const checkout={
   init(onRestore){
@@ -194,10 +208,15 @@ export const checkout={
     config.then(async cfg=>{
       if(cfg.enabled && cfg.canonical){location.replace(cfg.canonical);return}
       $('payNotice').hidden=!cfg.enabled
+      if(cfg.enabled)$('payNotice').textContent='首次观看免费 · 每条 '+price(cfg)+' 解锁回放、下载和分享'
+      const query=new URLSearchParams(location.search)
       await historyList()
-      if(new URLSearchParams(location.search).get('pay')==='return'){
+      if(cfg.enabled && ['resume','return'].includes(query.get('pay'))){
         history.replaceState(null,'',location.pathname)
-        $('payNotice').hidden=false
+        const review=query.get('review')
+        const row=/^[a-f0-9]{32}$/.test(review)?await local('get',review).catch(()=>null):null
+        // The return URL can only identify a local clip. attach() rechecks the server.
+        if(row && Date.now()-row.created<=7*86400000 && !current){await restore(row);return}
         $('payNotice').textContent='请在原浏览器打开本机解锁记录，核验购买结果。已付款请勿重复支付。'
         if(!$('recent').hidden)$('recent').scrollIntoView({block:'center'})
       }
@@ -218,8 +237,9 @@ export const checkout={
   },
   async attach(data,stored){
     const cfg=await config
-    const paidMode=!data.demo && cfg.enabled===true && cfg.priceFen===290
-    current={paidMode,locked:paidMode,seen:!!stored,saved:!!stored,
+    const paidMode=!data.demo && cfg.enabled===true && Number.isSafeInteger(cfg.priceFen) && cfg.priceFen>0 &&
+      ['COUNT','POINT'].includes(cfg.unit) && Number.isSafeInteger(cfg.units) && cfg.units>0
+    current={cfg,paidMode,locked:paidMode,seen:!!stored,saved:!!stored,
       href:$('save').href,saveText:$('save').querySelector('span').textContent,
       record:stored||{...data,review:paidMode?crypto.randomUUID().replaceAll('-',''):null,created:Date.now()}}
     update()
