@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6f8f5">
 <title>拍序 RallyLens · 网球正手分析</title>
 <meta name="description" content="上传你的网球视频，同步对比职业球员，从屈膝到随挥看懂发力链，生成可下载的中文分析短片。">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=19">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=20">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
 <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="3"/><path d="m17 10 5-3v10l-5-3"/></symbol>
@@ -62,15 +62,22 @@
 </div></section>
 <section id="busy" hidden aria-live="polite"><div class="loader"><img src="mark.svg" alt=""><h1 id="status">正在读取视频</h1><progress id="progress" max="100" value="0"></progress><p id="message"></p><button class="quiet" id="cancel">取消</button></div></section>
 <section id="done" hidden>
-<div class="heading"><h1>正手动作报告</h1><div class="report-tools"><a class="quiet" href="#review-film">视频与下载</a><button class="quiet reset">分析新视频</button></div></div>
+<div class="heading"><h1>正手动作报告</h1><button class="quiet reset">分析新视频</button></div>
+<div class="grid result">
+<section id="review-film" aria-label="完整分析视频">
+<div class="movie"><video id="output" playsinline controls preload="auto" loop aria-label="完整分析视频"></video></div>
+<div class="jump"><a href="#report-panel">查看动作报告</a><a href="#exports-panel">回放与下载</a></div>
+</section>
+<section class="report" id="report-panel" aria-labelledby="focus">
 <div id="who"></div>
-<div id="breakdown" role="group" aria-label="选择发力环节"></div>
-<section class="report" aria-labelledby="focus">
 <div class="finding" aria-live="polite"><div id="priority"></div><h2 id="focus"></h2><p id="impact"></p></div>
+<div class="correction"><svg aria-hidden="true"><use href="#target"/></svg><div><b id="coach-heading">下一球这样改</b><p id="cue"></p></div></div>
+<h3 id="phases-title">发力链逐项分析</h3>
+<div id="breakdown" role="group" aria-labelledby="phases-title"></div>
 <div class="lesson-grid">
 <div class="proof">
 <div class="row-title"><h3 id="mine">你的动作截图</h3><button id="marks" type="button" aria-pressed="true">隐藏标记</button></div>
-<div id="stills"></div><p id="old-proof" hidden>这条记录生成于截图功能上线前。可在下方的分析视频里查看原有的定格画面。</p>
+<div id="stills"></div><p id="old-proof" hidden>这条记录生成于截图功能上线前。可在完整分析视频里查看原有的定格画面。</p>
 <p id="evidence"></p>
 </div>
 <div class="example">
@@ -80,18 +87,14 @@
 <button id="example-toggle" type="button" aria-label="播放动作示范"><span><svg aria-hidden="true"><use href="#play"/></svg><b>播放示范</b></span></button>
 <div class="demo-controls"><input aria-label="示范进度" type="range" id="example-position" min="0" max="1000" step="1"><button id="speed" type="button" title="切换示范速度">0.25×</button></div>
 </div>
-<p id="example-error" role="status" hidden></p>
-<p id="watch"></p><p id="contrast"></p>
+<div class="demo-tips"><p id="example-error" role="status" hidden></p>
+<p id="watch"></p><p id="contrast"></p></div>
 </div>
 </div>
-<div class="correction"><svg aria-hidden="true"><use href="#target"/></svg><div><b id="coach-heading">下一球这样改</b><p id="cue"></p></div></div>
 <div class="practice" id="practice"><div><h3>下一组练习</h3><p id="drill"></p></div><div id="verify-part"><h3>练完自查</h3><p id="verify"></p></div></div>
 <p id="basis"></p>
 </section>
-<section id="review-film" aria-label="完整分析视频">
-<div class="movie"><video id="output" playsinline controls preload="auto" loop aria-label="完整分析视频"></video></div>
-<aside class="exports" id="exports-panel">
-<h2>完整分析视频</h2>
+<aside class="exports" id="exports-panel" aria-label="回放与下载">
 <div id="access-note" role="status" hidden></div>
 <button type="button" id="replay" class="btn pop" hidden>解锁回放</button>
 <h3>分段回看</h3><div id="chapters"></div>
@@ -99,7 +102,7 @@
 <a id="save" class="btn dark"><svg><use href="#lock"/></svg><span>解锁并下载</span></a>
 <div class="again"><button id="share" class="quiet" hidden>保存或分享</button><button id="redo" class="quiet">重新选帧</button></div>
 <small id="storage-tip">离开网页前请保存，网站不会保留成片。</small></aside>
-</section></section>
+</div></section>
 <p id="error" role="alert" hidden></p>
 </main>
 <footer class="wrap"><span><svg><use href="#lock"/></svg>原片仅在你的设备上处理</span><button class="quiet" id="about">分析方法与素材来源</button></footer>
@@ -127,4 +130,4 @@
 <template id="about-text"><h2>如何看这份分析</h2><p>当前版本分析单次底线正手。系统根据手腕相对躯干的移动推荐候选时间，触球点以你确认的位置为准。对比球员可选罗拉或莎拉波娃，双方按相同的相对时间采样。持拍手不同时会镜像职业示范。</p>
 <p>上传后先检查人物和手腕活动，选帧后再核对连续挥拍与球拍或场地线。支持的设备使用本机的 EfficientDet 检测球拍，拍子不清或设备不支持时会参考场地线。筛查可能误判，无法自动确认球是否触拍或区分所有相似运动。</p><p>MediaPipe Pose 或 MoveNet 估算二维关键点，规则比较同一人不同阶段的变化。画面中的肩宽变化仅作转体线索。两人的机位、身材、来球和站位不同，示范只供对照。请结合教练反馈调整。</p>
 <h3>视频来源与许可</h3><p>职业参照 <a href="https://commons.wikimedia.org/wiki/File:Bla%C5%BE_Rola_NCAAs_2013.webm" target="_blank" rel="noopener">Blaž Rola NCAAs 2013</a>，ZooTennis.com，<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>。另一段职业参照 <a href="https://commons.wikimedia.org/wiki/File:Maria_Sharapova_on_Amelia_Island.ogv" target="_blank" rel="noopener">Maria Sharapova on Amelia Island</a>，javajoba (Jack Kennard)，<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>。两段视频也用于示例，使用了裁切、镜像、静音、慢放和标注。球员未代言本网站。首页封面为 AI 生成的示意图。</p><p><a href="engine/APACHE-LICENSE.txt">MediaPipe / EfficientDet / TensorFlow.js / MoveNet</a> · <a href="engine/MP4-LICENSE.txt">mp4-muxer</a></p></template>
-<script type="module" src="app.js?v=19"></script></body></html>
+<script type="module" src="app.js?v=20"></script></body></html>

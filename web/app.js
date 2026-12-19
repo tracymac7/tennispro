@@ -2,7 +2,7 @@ import {analyse,choose,track,candidates,clamp} from './analysis.js?v=19'
 import {checkout} from './payments.js?v=17'
 import {render} from './movie.js?v=18'
 import {referenceFor} from './players.js?v=18'
-import {showReport,clearReport} from './report.js?v=19'
+import {showReport,clearReport} from './report.js?v=20'
 import {captureEvidence} from './evidence.js?v=19'
 import {courtLines,preflight,racketScore,hasRacket,validateStroke} from './screening.js?v=18'
 const $=id=>document.getElementById(id)

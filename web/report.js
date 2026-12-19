@@ -51,7 +51,7 @@ function referenceVideo(pro){
   toggle.disabled=progress.disabled=speed.disabled=true
   if(disposed)return
   if(!files.length){
-   failure.hidden=false;failure.textContent='示范视频未能加载，请检查网络。下方完整分析视频也有同步示范。'
+   failure.hidden=false;failure.textContent='示范视频未能加载，请检查网络。完整分析视频中也有同步示范。'
    return
   }
   const ext=files.shift()
