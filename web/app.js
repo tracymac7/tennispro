@@ -1,5 +1,5 @@
 import {analyse,choose,track,candidates,clamp} from './analysis.js?v=21'
-import {checkout} from './payments.js?v=17'
+import {checkout} from './payments.js?v=22'
 import {render} from './movie.js?v=21'
 import {referenceFor,players,roster,exampleFor} from './players.js?v=21'
 import {showReport,clearReport} from './report.js?v=21'

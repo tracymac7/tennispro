@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6f8f5">
 <title>拍序 RallyLens · 网球正手分析</title>
 <meta name="description" content="上传你的网球视频，自选职业球员对比，从屈膝到随挥看懂发力链，生成可下载的中文分析短片。">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=21">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=22">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
 <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="3"/><path d="m17 10 5-3v10l-5-3"/></symbol>
@@ -31,10 +31,10 @@
 <small>MP4、MOV、WebM <i></i> 最长 2 分钟 <i></i> 500 MB 以内</small>
 </div></div>
 <section id="recent" hidden aria-labelledby="recent-title">
- <h2 id="recent-title">本机的解锁记录</h2><div id="recent-list"></div>
+ <h2 id="recent-title">本机暂存的视频</h2><div id="recent-list"></div>
  <small>仅此浏览器可恢复。成片在本机暂存 7 天，请及时下载。</small>
 </section>
-<div id="payNotice" hidden></div>
+<p id="return-help" role="status" hidden>未找到这条视频，请回到原浏览器，在「本机暂存的视频」中查看进度。请勿重复操作。</p>
 <div class="features">
 <article><svg><use href="#swing"/></svg><div><h2>发力链拆解</h2><p>标出膝、髋、肩和手腕的位置，分段回看从蓄力到随挥的动作。</p></div></article>
 <article><svg><use href="#split"/></svg><div><h2>9 位职业球员可选</h2><p>跟德约科维奇、阿尔卡拉斯同步慢放，或对照费德勒、李娜等人的动作定格。</p></div></article>
@@ -94,11 +94,10 @@
 <p id="basis"></p>
 </section>
 <aside class="exports" id="exports-panel" aria-label="回放与下载">
-<div id="access-note" role="status" hidden></div>
-<button type="button" id="replay" class="btn pop" hidden>解锁回放</button>
+<button type="button" id="replay" class="btn pop" aria-haspopup="dialog" hidden>重新播放</button>
 <h3>分段回看</h3><div id="chapters"></div>
 
-<a id="save" class="btn dark"><svg><use href="#lock"/></svg><span>解锁并下载</span></a>
+<a id="save" class="btn dark"><svg><use href="#download"/></svg><span>下载视频</span></a>
 <div class="again"><button id="share" class="quiet" hidden>保存或分享</button><button id="redo" class="quiet">重新选帧</button></div>
 <small id="storage-tip">离开网页前请保存，网站不会保留成片。</small></aside>
 </div></section>
@@ -125,12 +124,12 @@
 <button type="button" id="pay-action" class="btn dark" hidden></button>
 <button type="button" id="pay-check" class="quiet" hidden>我已付款，查询解锁</button>
 <small id="pay-ref" hidden></small>
-<small id="pay-terms">免登录购买。成片在此浏览器暂存 7 天，解锁后请及时下载。换浏览器、清除数据或退出无痕模式可能丢失购买凭据和视频。</small>
+<small id="pay-terms">免登录购买，由一人付和支付宝处理支付。成片在此浏览器暂存 7 天，解锁后请及时下载。换浏览器、清除数据或退出无痕模式可能丢失购买凭据和视频。</small>
 </dialog>
 <dialog id="modal"><div id="info"></div><form method="dialog"><button class="btn dark">知道了</button></form></dialog>
 <template id="guide-text"><h2>让全身始终留在画面里</h2><p>用固定机位横拍，站在球员持拍侧的斜前或斜后方。拍到头顶、双脚和挥拍范围，球员最好占画面高度的一半以上。</p><p>选光线充足的场地，保留一次清晰的正手击球和前后各一秒。建议录制 5 至 15 秒，每秒 30 帧或以上。镜像自拍视频请先翻回原方向。</p><p>选中球碰拍的瞬间，再指定持拍手。可以反复选帧，逐球生成。</p></template>
-<template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点、截取动作画面和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>发起解锁时浏览器会在本地暂存这条成片、动作截图和分析，7 天后再次打开网站时清理。可在首页手动移除。服务器仅记录购买身份、随机视频编号、订单及核销结果。无需注册或登录。本站通过本浏览器的安全 Cookie 识别访客，最长保留一年，用于查单和核销。请勿在公用设备上购买。换浏览器或清除数据后可能丢失购买凭据和成片。支付由一人付和支付宝处理。</p><p>成片包含原视频画面，请先征得出镜人同意。离开页面前记得下载，使用系统分享时由你选择接收方。</p></template>
+<template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点、截取动作画面和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>使用回放、下载和分享功能时，浏览器可能在本机暂存成片、动作截图和分析，7 天后再次打开网站时清理。可在首页手动移除。换浏览器或清除数据后可能无法恢复。请避免在公用设备上操作。</p><p>本站通过安全 Cookie 识别此浏览器，最长保留一年。服务器使用匿名访客编号、随机视频编号和相关订单记录核验访问权限。涉及交易时，由一人付和支付宝处理，原片和成片均不会发送给它们。</p><p>成片包含原视频画面，请先征得出镜人同意。离开页面前记得下载，使用系统分享时由你选择接收方。</p></template>
 <template id="about-text"><h2>如何看这份分析</h2><p>当前版本分析单次底线正手。系统根据手腕相对躯干的移动推荐候选时间，触球点以你确认的位置为准。同步视频按触球附近的画面对齐，按相同的相对时间采样。分段照片来自不同瞬间，按四个环节分别对照姿势，无法据此比较挥拍速度或先后时序。持拍手不同时会镜像职业示范。</p>
 <p>上传后先检查人物和手腕活动，选帧后再核对连续挥拍与球拍或场地线。支持的设备使用本机的 EfficientDet 检测球拍，拍子不清或设备不支持时会参考场地线。筛查可能误判，无法自动确认球是否触拍或区分所有相似运动。</p><p>MediaPipe Pose 或 MoveNet 估算二维关键点，规则比较同一人不同阶段的变化。画面中的肩宽变化仅作转体线索。两人的机位、身材、来球和站位不同，示范只供对照。请结合教练反馈调整。</p>
 <h3>示范素材</h3><p>查看 9 位球员的<a href="credits.html" target="_blank" rel="noopener">实拍视频、照片来源与许可</a>。球员未代言本网站。首页封面为 AI 生成的示意图。</p><p><a href="engine/APACHE-LICENSE.txt">MediaPipe / EfficientDet / TensorFlow.js / MoveNet</a> · <a href="engine/MP4-LICENSE.txt">mp4-muxer</a></p></template>
-<script type="module" src="app.js?v=21"></script></body></html>
+<script type="module" src="app.js?v=22"></script></body></html>

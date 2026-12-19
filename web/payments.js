@@ -1,7 +1,7 @@
 // Only the opaque review ID goes over the wire. Video and pose data stay on the device.
 const $ = id=>document.getElementById(id)
 const out=$('output'), modal=$('checkout'), link=$('pay-link'), action=$('pay-action'), check=$('pay-check')
-const note=$('access-note'), qr=$('pay-code'), status=$('pay-status'), replay=$('replay')
+const qr=$('pay-code'), status=$('pay-status'), replay=$('replay')
 const price=cfg=>'¥'+(cfg.priceFen/100).toFixed(2)
 const quota=cfg=>cfg.units+(cfg.unit==='POINT'?' 积分':' 次')
 const messages={
@@ -41,10 +41,6 @@ async function configuration(){
     }
   }catch{ /* The checkout can still contact the server when the user clicks. */ }
   return lockedOffer
-}
-function notice(cfg){
-  $('payNotice').hidden=!cfg.enabled
-  if(cfg.enabled)$('payNotice').textContent='首次观看免费 · '+price(cfg)+'/条解锁回放、下载和分享 · 免登录'
 }
 async function request(action,review){
   const response=await fetch('/api/pay/'+action,{
@@ -99,7 +95,7 @@ async function historyList(){
     if(Date.now()-item.created>7*86400000){await local('delete',item.review).catch(()=>{});continue}
     const row=document.createElement('div'),open=document.createElement('button'),remove=document.createElement('button')
     open.textContent=new Date(item.created).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+
-      ' · '+(item.unlocked?'已解锁':'查订单')+' · '+item.report.top.title
+      ' · '+item.report.top.title+(item.unlocked?' · 查看视频':' · 查看进度')
     open.onclick=()=>restore(item)
     remove.textContent='移除'
     remove.onclick=async()=>{
@@ -112,17 +108,16 @@ async function historyList(){
   $('recent').hidden=!list.childElementCount
 }
 function update(){
-  const locked=current?.locked, fee=locked?price(current.cfg):''
+  const {locked,seen,saved,download}=current
   out.loop=!locked
-  note.hidden=!current?.paidMode
-  note.textContent=locked?(current.seen?'首次观看已结束。解锁后可反复回看。':'首次观看免费 · 回放、下载和分享 '+fee):'已解锁 · 可回放、下载和分享'
-  replay.hidden=!locked || !current.seen
-  replay.textContent=fee+' 解锁回放'
-  $('storage-tip').textContent=locked?'支持支付宝付款 · 无需登录，付款后请返回此浏览器。':
-    current.saved?'本机暂存 7 天，请尽快下载。清除浏览器数据后无法恢复。':'离开网页前请保存，网站不会保留成片。'
+  replay.hidden=!locked || !seen
+  $('storage-tip').textContent=saved?'本机暂存 7 天，请尽快下载。清除浏览器数据后无法恢复。':'离开网页前请及时保存成片。'
   const save=$('save')
-  save.querySelector('span').textContent=locked?fee+' 解锁并下载':current.download.label
-  save.querySelector('use').setAttribute('href',locked?'#lock':'#download')
+  save.querySelector('span').textContent=download.label
+  for(const control of [save,$('share')]){
+    if(locked)control.setAttribute('aria-haspopup','dialog')
+    else control.removeAttribute('aria-haspopup')
+  }
   save.tabIndex=0
   if(locked){
     save.removeAttribute('href');save.removeAttribute('download')
@@ -131,7 +126,6 @@ function update(){
     save.href=current.download.href;save.download=current.download.name
     save.removeAttribute('role')
   }
-  $('share').textContent=locked?'解锁后分享':'保存或分享'
   $('save').onkeydown=event=>{
     if(current?.locked && ['Enter',' '].includes(event.key)){event.preventDefault();show()}
   }
@@ -265,17 +259,15 @@ function show(){
 export const checkout={
   init(onRestore){
     restore=onRestore
-    configuration().then(async cfg=>{
-      notice(cfg)
+    historyList().then(async()=>{
       const query=new URLSearchParams(location.search)
-      await historyList()
-      if(cfg.enabled && query.get('pay')==='return'){
+      if(query.get('pay')==='return' && (await configuration()).enabled){
         history.replaceState(null,'',location.pathname)
         const review=query.get('review')
         const row=/^[a-f0-9]{32}$/.test(review)?await local('get',review).catch(()=>null):null
         // The return URL can only identify a local clip. attach() rechecks the server.
         if(row && Date.now()-row.created<=7*86400000 && !current){await restore(row);return}
-        $('payNotice').textContent='请在原浏览器打开本机解锁记录，核验购买结果。已付款请勿重复支付。'
+        $('return-help').hidden=false
         if(!$('recent').hidden)$('recent').scrollIntoView({block:'center'})
       }
     })
@@ -297,18 +289,16 @@ export const checkout={
     const tag=epoch
     const cfg=data.demo===true?free:await configuration()
     if(tag!==epoch)return
-    if(!data.demo)notice(cfg)
-    const paidMode=cfg.enabled
-    current={cfg,paidMode,locked:paidMode,seen:!!stored,saved:!!stored,download,
-      record:stored||{...data,review:paidMode?crypto.randomUUID().replaceAll('-',''):null,created:Date.now()}}
+    current={cfg,locked:cfg.enabled,seen:!!stored,saved:!!stored,download,
+      record:stored||{...data,review:cfg.enabled?crypto.randomUUID().replaceAll('-',''):null,created:Date.now()}}
     update()
-    if(stored && paidMode)show()
+    if(stored && cfg.enabled)show()
   },
   allowed(){if(!current || current.locked){show();return false}return true},
   chapter(){if(current?.locked && current.seen){show();return false}return true},
   history:historyList,
   clear(){
-    dismiss();current=null;replay.hidden=note.hidden=true
+    dismiss();current=null;replay.hidden=true
     $('save').removeAttribute('href');$('save').removeAttribute('download')
   }
 }

@@ -1,5 +1,6 @@
 import test,{afterEach} from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {setImmediate as tick} from 'node:timers/promises'
 
 const elements=new Map()
@@ -8,6 +9,7 @@ function element(key){
     hidden:true,open:false,querySelector:tag=>element(key+'/'+tag),
     setAttribute(name,value){this[name]=value},
     removeAttribute(name){delete this[name]},
+    replaceChildren(){this.childElementCount=0},
     pause(){},showModal(){this.open=true},close(){this.open=false},
     addEventListener(name,cb){this['on'+name]=cb}
   })
@@ -26,7 +28,9 @@ function assertLocked(){
   assert.equal(save.href,undefined)
   assert.equal(save.download,undefined)
   assert.equal(save.role,'button')
-  assert.equal(element('save/span').textContent,'¥1.90 解锁并下载')
+  assert.equal(element('save/span').textContent,download.label)
+  assert.equal(save['aria-haspopup'],'dialog')
+  assert.doesNotMatch(element('storage-tip').textContent,/¥|解锁|付[款费]|支付宝/)
   assert.equal(element('output').loop,false)
 }
 afterEach(()=>checkout.clear())
@@ -138,4 +142,38 @@ test('closing the payment window cancels a queued retry',async t=>{
   await tick()
   assert.equal(calls.length,1)
   assert.equal(element('checkout').open,false)
+})
+
+
+test('home and first watch omit pricing, restricted actions show the price before any purchase',async t=>{
+  const html=readFileSync(new URL('../web/index.html',import.meta.url),'utf8')
+  const screens=html.split('<dialog id="checkout"')[0]
+  assert.doesNotMatch(screens,/¥|￥|解锁|购买|支付宝|付款|收费|免费|payNotice|access-note/)
+  assert.match(screens,/重新播放/)
+  assert.match(screens,/保存或分享/)
+  const calls=[]
+  t.mock.method(globalThis,'fetch',async path=>{calls.push(path);return Response.json(live)})
+  checkout.init(()=>assert.fail('unexpected restore'))
+  await tick()
+  assert.deepEqual(calls,[])
+  await attach()
+  const player=element('output'),replay=element('replay'),dialog=element('checkout')
+  assert.equal(dialog.open,false)
+  assert.equal(checkout.chapter(),true)
+  assert.equal(replay.hidden,true)
+  assertLocked()
+  player.onended()
+  assert.equal(replay.hidden,false)
+  assert.equal(dialog.open,false)
+  assertLocked()
+  for(const open of [replay.onclick,player.onplay,checkout.chapter,checkout.allowed,
+    ()=>save.onclick({preventDefault(){}}),()=>save.onkeydown({key:'Enter',preventDefault(){}})]){
+    open()
+    assert.equal(dialog.open,true)
+    assert.equal(element('pay-amount').textContent,'¥1.90')
+    element('pay-close').onclick()
+    assert.equal(dialog.open,false)
+    assertLocked()
+  }
+  assert.deepEqual(calls,['/api/pay/config'])
 })
