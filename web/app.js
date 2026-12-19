@@ -1,6 +1,9 @@
-import {analyse,choose,track,candidates,clamp} from './analysis.js'
+import {analyse,choose,track,candidates,clamp} from './analysis.js?v=18'
 import {checkout} from './payments.js?v=17'
-import {render} from './movie.js'
+import {render} from './movie.js?v=18'
+import {referenceFor} from './players.js?v=18'
+import {showReport} from './report.js?v=18'
+import {courtLines,preflight,racketScore,hasRacket,validateStroke} from './screening.js?v=18'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),slider=$('seek'),file=$('file')
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -91,27 +94,86 @@ function runPose(c){
  const result=model.detectForVideo(c,clock+=50)
  return result.landmarks.map(arr=>arr.map(l=>[l.x*c.width,l.y*c.height,l.visibility??1]))
 }
+let detectorPromise
+async function racketModel(){
+ if(!detectorPromise)detectorPromise=(async()=>{
+  const {ObjectDetector,FilesetResolver}=await import('./engine/vision_bundle.mjs')
+  const files=await FilesetResolver.forVisionTasks(new URL('./engine',import.meta.url).href)
+  return ObjectDetector.createFromOptions(files,{
+   baseOptions:{modelAssetPath:new URL('./engine/efficientdet_lite0.tflite',import.meta.url).href,delegate:'CPU'},
+   runningMode:'IMAGE',categoryAllowlist:['tennis racket'],scoreThreshold:.25,maxResults:4})
+ })().catch(()=>{detectorPromise=null;return null})
+ return detectorPromise
+}
+function sampleContext(detector){
+ const image=document.createElement('canvas')
+ image.width=320
+ const ctx=image.getContext('2d',{willReadFrequently:true,alpha:false})
+ const scores=[]
+ let lines=0
+ return {
+  add(frame,pose){
+   if(!pose)return
+   if(lines<2){
+    image.height=Math.min(500,Math.round(320*frame.height/frame.width))
+    ctx.drawImage(frame,0,0,image.width,image.height)
+    if(courtLines(ctx.getImageData(0,0,image.width,image.height)))lines++
+   }
+   if(detector&&!hasRacket(scores)){
+    try{scores.push(racketScore(detector.detect(frame).detections,pose))}
+    catch{detector=null}
+   }
+  },
+  get scores(){return scores},get lines(){return lines}
+ }
+}
 async function locate(check,signal){
  await engine();check()
  const {c,read}=thumb(640),rows=[]
- const end=Math.min(v.duration-padAfter,12)
- const start=Math.min(end,padBefore)
- for(let i=0;i<=Math.floor((end-start)*10);i++){
-  const t=start+i/10
-  check();await seek(t,signal);check();read()
-  rows.push({t,p:choose(await infer(c),null,c.height*.044)})
-  announce('正在寻找挥拍时刻',10+86*(t-start)/Math.max(.01,end-start),'已看过前 '+t.toFixed(1)+' 秒，稍后可手动选中任意一球。')
-  if(i%3===0)await sleep(1)
- }
- c.width=0
- return candidates(rows)
+ const context=sampleContext(await racketModel());check()
+ const end=Math.min(v.duration,12)
+ const count=Math.ceil(end*10)
+ try{
+  for(let i=0;i<count;i++){
+   const t=i/10
+   check();await seek(t,signal);check();read()
+   const p=choose(await infer(c),null,c.height*.044)
+   rows.push({t,p})
+   if(i%Math.max(1,Math.floor(count/14))===0)context.add(c,p)
+   announce('正在检查网球动作',10+86*(i+1)/count,'检查球员、球拍和挥拍动作 · 已看过 '+t.toFixed(1)+' 秒')
+   if(i%3===0)await sleep(1)
+  }
+  const state=preflight(rows)
+  const contextOk=hasRacket(context.scores)||context.lines>=2
+  // A long recording can start with an empty court. Leave the rest seekable.
+  if(v.duration<=12){
+   if(state==='missing')throw Error('没有看清连续出镜的球员。请上传能看清球员全身和球拍的网球正手视频。')
+   if(state==='still')throw Error('没有找到明显挥拍。请保留一次完整的网球正手，拍到持拍手和双脚。')
+   if(!contextOk)throw Error('没有看清网球拍或场地线，请换一段球拍清晰、场地线入镜的正手视频。')
+  }
+  const times=candidates(rows.filter(({t})=>t>=padBefore-.101&&t<=v.duration-padAfter+.1)).map(constrain)
+  return {times,found:state==='motion'&&contextOk}
+ }finally{c.width=0}
+}
+const selectedPro=()=>document.querySelector('[name=pro]:checked').value
+const selectedHand=()=>document.querySelector('[name=hand]:checked').value
+function pairNote(){
+ const pro=referenceFor(selectedPro(),selectedHand())
+ $('pair-note').textContent=(demo?'切换对比球员时，示例视频也会更换。':'')+
+  (pro.mirror?'示范将左右镜像，与你的持拍方向一致。':'双方持拍方向一致，保留原始画面。')
+}
+for(const el of document.querySelectorAll('[name=pro],[name=hand]'))el.onchange=()=>{
+ if(demo&&el.name==='pro'){setPoint(null);loadClip();return}
+ pairNote()
 }
 function loadClip(f){
  if(f&&f.size>500*1024**2){file.value='';notice(Error('文件超过 500 MB，请先裁剪出一次清晰的正手。'));return}
  demo=!f
+ const rolaInput=demo&&selectedPro()==='sharapova'
+ const demoFile=rolaInput?'assets/rola-demo':'assets/demo'
  task('home',async(check,signal)=>{
   announce('正在读取视频',2,'原片在本机处理。请保持页面打开。')
-  const paths=demo?(v.canPlayType('video/mp4; codecs="avc1.42E01E"')?['assets/demo.mp4','assets/demo.webm']:['assets/demo.webm','assets/demo.mp4']):[sourceURL=URL.createObjectURL(f)]
+  const paths=demo?(v.canPlayType('video/mp4; codecs="avc1.42E01E"')?[demoFile+'.mp4',demoFile+'.webm']:[demoFile+'.webm',demoFile+'.mp4']):[sourceURL=URL.createObjectURL(f)]
   for(let i=0;i<paths.length;i++){
    check()
    try{
@@ -132,7 +194,7 @@ function loadClip(f){
   if(!Number.isFinite(v.duration)||v.duration<1.7||v.duration>120.1||!v.videoWidth)throw Error('请选择 1.7 秒到 2 分钟、能正常拖动进度条的视频。')
   slider.max=v.duration
   announce('准备姿态识别',7,'首次使用会加载本地分析模型，请保持页面打开。')
-  let choices=demo?[69/29.97]:await locate(check,signal)
+  const {times:choices,found}=demo?{times:[(rolaInput?55:71)/29.97],found:true}:await locate(check,signal)
   check()
   $('suggestions').replaceChildren()
   for(const t of choices){
@@ -140,8 +202,12 @@ function loadClip(f){
    b.textContent=t.toFixed(2)+' 秒';b.dataset.t=t
    b.onclick=()=>seekTo(t);$('suggestions').append(b)
   }
-  $('tip').textContent=demo?'示例已选中莎拉波娃的正手。可直接生成视频。':choices.length?'已从前 '+Math.min(12,Math.ceil(v.duration))+' 秒找到挥拍候选。请选择正手并微调触球点。':'未找到明显挥拍，请手动定位一次正手。'
-  if(demo)document.querySelector('[value=right]').checked=true
+  const who=rolaInput?'罗拉':'莎拉波娃'
+  $('tip').textContent=demo?'已对齐'+who+'的示例正手，可直接生成。':
+   !found?'前 12 秒未确认网球动作。可以拖到后面的正手，生成前会再次检查。':
+   choices.length?'已找到疑似挥拍。请选择一次正手并微调触球点。':'请手动定位一次正手，生成前会再次核对。'
+  if(demo)document.querySelector(rolaInput?'[name=hand][value=left]':'[name=hand][value=right]').checked=true
+  pairNote()
   const t=choices[0]??v.duration/2
   await seek(t,signal);check();screen('edit');sync()
  })
@@ -169,11 +235,11 @@ for(const b of document.querySelectorAll('[data-step]'))b.onclick=()=>seekTo(v.c
 $('make').onclick=()=>{
  v.pause();nullAt=v.currentTime
  if(Math.abs(nullAt-constrain(nullAt))>.002){notice(Error('这次击球太靠近片头或片尾。触球前请保留 0.9 秒，之后至少留 0.74 秒。'));return}
- const hand=document.querySelector('[name=hand]:checked').value
+ const hand=selectedHand(),pro=referenceFor(selectedPro(),hand)
  task('edit',async(check,signal)=>{
   announce('正在加载分析模型',3,'首次分析需要加载约 15 MB 的模型和运行组件。')
   await engine();check()
-  const atlas=new Image();atlas.src='assets/rola.webp';await atlas.decode();check()
+  const context=demo?null:sampleContext(await racketModel());check()
   const frames=[],raw=[],{c,read}=thumb(800)
   try{
    for(let i=0;i<49;i++){
@@ -186,7 +252,20 @@ $('make').onclick=()=>{
     if(i%3===0)await sleep(1)
    }
    const poses=track(raw,point&&[point[0]*c.width,point[1]*c.height],c.height*.044)
-   const report=analyse(poses,hand)
+   if(context){
+    announce('正在复核这次挥拍',43,'核对所选球员与球拍、场地的位置。')
+    for(const i of [15,6,33,12,0,39,24,18,45,9,21,27,30,36,42,48]){
+     check();context.add(frames[i],poses[i])
+     if(hasRacket(context.scores))break
+     await sleep(1)
+    }
+   }
+   const screening=context?validateStroke(poses,hand,context.scores,context.lines):'demo'
+   const report=analyse(poses,hand,pro.key)
+   report.screen=screening
+   const atlas=new Image();atlas.src=pro.atlas
+   try{await atlas.decode()}catch{throw Error('对比素材暂时加载失败，请检查网络后重试。')}
+
    check()
    const blob=await render({frames,poses,report,atlas,hand,demo},(f,mode)=>announce('正在合成分析视频',44+55*f,mode+' · '+Math.round(f*100)+'%　请让页面保持在前台。'),check)
    check();await showResult(blob,report,hand,check)
@@ -200,9 +279,7 @@ async function showResult(blob,report,hand,check,restored=null){
  const ext=blob.type.includes('mp4')?'mp4':'webm',name='RallyLens-'+Date.now()+'.'+ext
  out.src=resultURL
  const download={href:resultURL,name,label:'下载 '+ext.toUpperCase()+' 视频 · '+(blob.size/1048576).toFixed(1)+' MB'}
- $('who').textContent=(demo?'示例':'个人分析')+' / '+(hand==='right'?'右手':'左手')+'正手 · '+nullAt.toFixed(2)+' 秒'
- $('focus').textContent='重点练习 · '+report.top.title
- $('drill').textContent=report.top.drill
+ showReport(report,hand,nullAt,demo)
  $('chapters').replaceChildren()
  for(const [j,s] of report.sections.entries()){
   const b=document.createElement('button'),stamp=document.createElement('span')

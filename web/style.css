@@ -40,3 +40,68 @@ fieldset{border:0;padding:0;margin:20px 0}legend,h3{font-weight:650;font-size:1.
 #pay-ref{overflow-wrap:anywhere;margin-top:10px;user-select:all}
 #pay-terms{border-top:1px solid var(--line);margin-top:16px;padding-top:14px;font-size:.875rem}
 @media(max-width:440px){#checkout{padding:18px}#pay-code{width:148px}.pay-price span{font-size:.8rem}#recent{padding:15px}}
+
+/* Reference selector and review */
+.pros{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pros label{position:relative;min-width:0}
+.pros input{position:absolute;right:10px;top:10px;accent-color:var(--green);width:17px;height:17px;z-index:1}
+.pros span{display:grid;cursor:pointer;padding:4px 4px 11px;border-radius:14px;border:1px solid var(--line);overflow:hidden}
+.pros input:checked+span{border-color:var(--green);background:#e8f5e6;box-shadow:0 0 0 1px var(--green)}
+.pros input:focus-visible+span{outline:3px solid #69af8b;outline-offset:3px}
+.shot{background-repeat:no-repeat;background-size:700% auto;display:block;aspect-ratio:1.66;max-height:110px;width:100%;border-radius:10px;background-color:var(--ink)}
+.shot.rola{background-image:url(assets/rola.webp);background-position:100% 48.5%}
+.shot.sharapova{background-image:url(assets/sharapova.webp);background-position:16.667% 49%}
+.pros b,.pros em{padding-left:9px}.pros b{margin:8px 0 2px;font-size:1.02rem}
+.pros em{font-style:normal;color:var(--dim);font-size:.84rem}
+#pair-note{font-size:.86rem;margin:10px 0;line-height:1.6}
+#edit aside>p{margin:8px 0 14px;font-size:.94rem}
+#edit fieldset{margin:15px 0}
+.result{grid-template-columns:minmax(320px,.85fr) minmax(0,1.22fr);grid-template-rows:auto 1fr;max-width:1080px;gap:18px 26px}
+.result .player-group{grid-row:1;grid-column:1;width:100%}.jump{display:none}
+.result .exports{grid-column:1;grid-row:2}
+.result .report{grid-column:2;grid-row:1/3;padding:28px}
+.report p{font-size:.98rem;line-height:1.7;margin:6px 0 0}
+.report #who{letter-spacing:.03em;font:550 .91rem/1.55 system-ui;color:var(--dim);margin-bottom:20px}
+#priority,#ref-player{color:var(--green);font-weight:680;font-size:.91rem}
+#priority{display:flex;gap:8px;align-items:center}
+#priority:before{content:"";background:var(--lime);width:9px;height:9px;border:1px solid #89a83d;border-radius:50%}
+#focus{font-size:clamp(1.32rem,2.1vw,1.68rem);line-height:1.4;letter-spacing:-.015em;margin:8px 0 11px}
+#evidence{color:var(--ink);font-weight:550}
+.correction{display:flex;gap:11px;background:var(--ink);color:var(--lime);padding:16px 18px;border-radius:15px;margin:17px 0}
+.correction svg{margin-top:2px;width:22px;height:22px}
+.correction p{color:white;margin-top:4px;font-size:1.04rem}
+.compare{padding:0 2px 18px;border-bottom:1px solid var(--line)}
+.report h3{margin:21px 0 10px;font-size:1.13rem}
+#breakdown details{border-bottom:1px solid var(--line)}
+#breakdown summary{list-style:none;display:flex;align-items:center;gap:10px;cursor:pointer;min-height:51px;font-weight:590}
+#breakdown summary::-webkit-details-marker{display:none}
+#breakdown summary:after{content:"";width:7px;height:7px;border:solid #587269;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 6px 4px 3px}
+#breakdown details[open] summary:after{transform:rotate(225deg);margin-top:7px}
+#breakdown summary small{margin:0 0 0 auto;font-weight:600;font-size:.8rem;border-radius:8px;background:#eff4f0;padding:3px 9px;color:#466358}
+#breakdown .warn{color:#874205;background:#fff2d9}
+#breakdown .unknown{color:#696f6c;background:#f2f2f2}
+#breakdown p{margin:0 0 9px;font-size:.94rem}
+#breakdown p:last-child{margin-bottom:18px}
+.report p b{color:var(--ink);font-weight:670;margin-right:9px}
+.practice{border-radius:15px;background:#f0f6ec;padding:17px 19px;margin:21px 0 14px}
+.practice h3{margin:0 0 7px}.practice p{color:#2a4536}
+#verify{padding-top:10px;border-top:1px solid #d7e4d5;margin-top:10px}
+.report .note{font-size:.84rem}
+.exports #access-note{margin:0 0 15px}
+.exports #chapters{margin-bottom:20px}.exports h3{margin-bottom:4px}
+@media(min-width:851px){#edit .stage{position:sticky;top:18px}}
+@media(max-width:850px){
+ .grid.result{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:14px;max-width:590px}
+ .result .player-group,.result .exports,.result .report{grid-column:1;grid-row:auto}
+ .result .movie{width:min(100%,42svh);max-width:100%}
+ .jump{display:flex;justify-content:center;gap:30px;margin:11px 0 0;font-weight:620;font-size:.94rem;color:var(--green)}
+ .jump a{padding:6px}
+ .result .report{padding:20px}
+ .report #who{margin-bottom:10px}
+ #focus{margin:5px 0 8px}
+ #done .heading{margin-bottom:16px}
+ .pros span{padding-bottom:10px}
+ .pros em{font-size:.79rem}
+ .shot{max-height:none}
+}
+@media(max-width:370px){.pros{gap:7px}.pros b,.pros em{padding-left:3px}.report p{font-size:.93rem}.correction{padding:13px}.result .report{padding:16px}}

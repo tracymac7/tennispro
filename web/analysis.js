@@ -1,3 +1,4 @@
+import {referenceFor} from './players.js?v=18'
 // Coordinates are in image pixels. Thresholds are coaching prompts, not physiological limits.
 export const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
 export const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -51,7 +52,8 @@ const sample=(ps,n,f,r=1)=>median(ps.slice(n-r,n+r+1).map(p=>p?f(p):null))
 function joint(ps,n,j){
  return sample(ps,n,p=>visible(p,j-2,j,j+2)?angle(p[j-2],p[j],p[j+2]):null)
 }
-export function analyse(ps,hand){
+export function analyse(ps,hand,player='rola'){
+ const pro=referenceFor(player,hand)
  if(!ps[27]||ps.filter(Boolean).length<24)throw Error('没有稳定跟踪到球员。请点选画面中自己的躯干，或换一段光线较好、球员更大的视频。')
  const w=hand==='right'?16:15
  const length=median(ps.filter(Boolean).map(size))
@@ -66,26 +68,54 @@ export function analyse(ps,hand){
  const pose=ps[27]
  const reach=visible(pose,w)?dist(pose[w],pose[w-4])/length:null
  const sections=[]
- function add(n,title,measure,reference,tip,rank,ids,drill){
-  sections.push({n,title,measure,reference,tip,rank,ids,drill})
+ function add(n,title,measure,tip,rank,ids,drill,issue,effect,check){
+  const reference=pro.reference[sections.length]
+  sections.push({n,title,measure,reference,tip,rank,ids,drill,issue,effect,check})
+
  }
  let j=knee?.j||25,delta=knee?knee.end-knee.start:null
  const side=j===25?'左':'右'
- const legCue=!knee?'膝踝被遮挡，重拍时请把双脚留在画面里。':knee.start>158?'准备时腿较直。先用小碎步找稳，再屈膝接球。':delta<4?'屈膝后伸展不明显。试着让腿的伸展带动转身。':'能看到由屈到伸。保持节奏，不必刻意起跳。'
- add(15,'屈膝蓄力',knee?side+'膝投影角从 '+knee.start+'° 到触球时 '+knee.end+'°':'膝踝关键点不足，暂不判断伸展幅度','罗拉先屈膝降低身体，向前挥拍时双腿逐渐伸展。',legCue,!knee?0:knee.start>158?5:delta<4?4:1,[j-2,j,j+2],'做 8 次慢速影子挥拍。在引拍末停一下，感受双脚支撑，再让腿伸展、身体转向击球方向。')
- const rot=shoulder.every(Number.isFinite)?Math.round((shoulder[2]-shoulder[0])/length*100):null
+ const tall=knee&&knee.start>158 && knee.end>154
+ const late=knee&&!tall&&delta<4&&knee.start<155
+ const legCue=!knee?'重拍时把膝盖和双脚都留在画面里。':tall?'引拍时先用小碎步找好距离，落脚时屈膝，再蹬地转身。':late?'先站稳，前挥时让腿自然伸展，带动腰和肩转向前方。':'保留屈膝的弹性，随来球高度调整，不必刻意跳起。'
+ add(15,'屈膝蓄力',knee?side+'膝在准备时约 '+knee.start+'°，触球时约 '+knee.end+'°':'膝盖或脚踝被挡住了',legCue,!knee?0:tall?5:late?4:1,[j-2,j,j+2],
+  '慢挥 8 次。每次引拍后停一拍，感觉脚下踩稳，再连贯地蹬地、转身、挥拍。',
+  tall?'准备时'+side+'腿较直，留给蹬地的空间小':late?'从蓄力到触球，'+side+'腿伸展不明显':'屈膝与支撑',
+  tall?'遇到低球时，手臂可能要单独向下够球。':'如果双腿一直蹲着，前挥就更依赖手臂。低球时可以多保持一会儿屈膝。',
+  '引拍能稳住，向前挥拍时身体自然升起，不用踮脚抢着起身。')
  const hipWidth=n=>sample(ps,n,p=>Math.abs(p[23][0]-p[24][0]))
  const hips=[hipWidth(15),hipWidth(22)]
- const hipChange=hips.every(Number.isFinite)?Math.round(Math.abs(hips[1]-hips[0])*100/length):null
- const early=rot!=null&&Math.abs(shoulder[1]-shoulder[0])<.07*length
- const trunk=rot==null||hipChange==null?'髋肩轮廓不清，暂不判断转体':hipChange<5&&early?'前段髋线和肩线变化都小，检查是否手先拉拍。':early?'髋线已有变化，肩线变化较小。检查胸口是否跟上。':hipChange<5?'肩线变化更明显，检查下肢支撑是否跟上。':'髋、肩的投影都在变，保持身体带着手臂走。'
- add(22,'髋肩衔接',rot==null?'肩部轮廓不清，暂不判断转体': '蓄力到触球，双肩水平间距'+(rot>=0?'增大':'缩小')+Math.abs(rot)+'% 躯干长','罗拉的腿开始伸展时，身体也开始转回，拍头仍在后方。',trunk,rot==null||hipChange==null?0:early||hipChange<5?3:1,[11,12,23,24],'半速挥拍 8 次。想象腰带扣先转向来球，胸口跟上，手臂自然带出。用回放核对顺序。')
- const tight=reach!=null&&reach<.64&&elbow!=null&&elbow<115
- add(27,'触球空间',elbow?'持拍侧肘部投影角约 '+elbow+'°':'手臂遮挡或模糊，肘角暂不可读','罗拉的持拍手和身体之间留有空隙，挥拍能顺势向前。',!elbow?'重拍时让持拍侧朝向镜头，避免手腕被躯干挡住。':tight?'手臂看起来偏挤。提前调整脚步，给挥拍留出空间。':'保持身侧的挥拍空间，肘部自然弯曲，无需锁直。',!elbow?0:tight?6:1,[w-4,w-2,w],'用慢速落地球练 10 次。先移动到舒适距离，再向身前挥拍。对照回放，检查手肘有没有被挤回腰旁。')
+ const readable=shoulder.every(Number.isFinite)&&hips.every(Number.isFinite)
+ const shoulderChange=readable?Math.round(Math.abs(shoulder[1]-shoulder[0])*100/length):null
+ const hipChange=readable?Math.round(Math.abs(hips[1]-hips[0])*100/length):null
+ const quiet=readable&&shoulderChange<7,still=readable&&hipChange<5
+ const trunk=!readable?'换个斜侧机位，让双肩和髋部保持可见。':quiet&&still?'蹬地后让腰带扣先转向前方，再让胸口带着手臂走。':quiet?'腰转动后，让胸口接着转向出球方向，别只把手往前送。':still?'先踩稳再转髋，让肩跟着髋走，避免只转上半身。':'保持身体带着手臂一起向前挥拍的节奏。'
+ add(22,'髋肩衔接',!readable?'髋肩轮廓不清楚':'前挥初段，髋宽变化约为躯干长的 '+hipChange+'%，肩宽变化约为 '+shoulderChange+'%',trunk,!readable?0:quiet||still?3:1,[11,12,23,24],
+  '半速挥拍 8 次。前 4 次把一只手放在腰带处感受转髋，后 4 次放松双臂，连起来挥。',
+  quiet&&still?'前挥初段，髋和肩的转动迹象都不明显':quiet?'髋部在动，肩部跟进不明显':still?'肩部在动，髋部参与不明显':'髋肩配合',
+  '如果提前用手拉拍，腿和躯干的动作就很难带动拍头。机位也会影响这一判断。',
+  '前挥时先看到腰部启动，胸口跟上，手臂随后挥出。')
+ const arm=Number.isFinite(elbow)&&Number.isFinite(reach)
+ const tight=arm&&reach<.64&&elbow<115
+ add(27,'触球空间',arm?'触球时肘角约 '+elbow+'°，肩到手腕的距离约为躯干长的 '+Math.round(reach*100)+'%':'触球时手腕或手肘被遮挡',
+  !arm?'从持拍侧斜拍，让手腕和肘部露出来。':tight?'提前用小步让开球路，留出身侧空间，向斜前方挥拍。':'保持身侧的挥拍空间，肘部自然弯曲，无需锁直。',
+  !arm?0:tight?6:1,[w-4,w-2,w],
+  '练 10 个慢速落地球。球落地前先调整站位，触球后继续把拍子向前送，再自然收拍。',
+  tight?'触球时手臂偏挤，手腕离肩较近':'触球时的挥拍空间',
+  '如果离球太近，手肘容易缩到腰边，拍子难以顺畅向前挥。',
+  '触球时肘部不贴腰，拍子能顺势向前走，不用临时往后躲。')
  const drift=lean!=null&&Math.abs(lean)>.36
- add(39,'随挥与回位',lean==null?'双脚未同时识别，无法判断回位位置':'随挥时躯干中心偏离两踝中点约 '+Math.round(Math.abs(lean)*100)+'% 躯干长','罗拉随挥后重新分开双脚，球拍回到身前准备下一球。',lean==null?'让镜头拍到落脚和下一步，检查能否顺畅回位。':drift?'躯干偏向一侧。移动击球后，检查下一步能否站稳。':'躯干接近双脚中间，保持随挥后快速回位的节奏。',lean==null?0:drift?3:1,[11,12,23,24,27,28],'练 8 次击球后回位。随挥后用小步恢复平衡，拍头回到身前，再准备下一拍。')
- let top=[...sections].sort((a,b)=>b.rank-a.rank)[0]
- if(top.rank===0)throw Error('这段画面缺少可用的关节点，请选一段能看到完整挥拍和双脚的正手。')
- if(top.rank===1)top=sections.find(s=>s.n===27&&s.rank)||top
- return {sections,top,length}
+ const endShift=shift(46)
+ const persistent=drift&&endShift!=null&&Math.sign(endShift)===Math.sign(lean)&&Math.abs(endShift)>.32
+ add(39,'随挥与回位',lean==null?'随挥时双脚没有同时入镜':Math.abs(lean)<.08?'随挥时身体中心接近两踝中点':'随挥时身体中心偏向画面'+(lean<0?'左':'右')+'侧，距两踝中点约为躯干长的 '+Math.round(Math.abs(lean)*100)+'%',
+  lean==null?'拍到落脚和下一步，再检查能否顺畅回位。':drift?'先完成随挥，再用一两步稳住身体，把球拍带回身前。':'保持随挥后用小步回位的节奏。',
+  lean==null?0:persistent?4:drift?2:1,[11,12,23,24,27,28],
+  '练 8 组连续两球。第一球随挥后把拍子带回身前，再接同伴随机喂来的第二球。',
+  drift?'随挥时身体偏向一侧，留意第一步回位':'随挥后的平衡',
+  '跑动中出现侧倾很常见。如果收拍后仍不稳，下一球向反方向启动就会慢。',
+  '第二球来之前，双脚已能向任一侧启动，拍头回到身前。')
+ const ordered=[...sections].sort((a,b)=>b.rank-a.rank)
+ if(!ordered[0].rank)throw Error('这段画面缺少可用的关节点，请选一段能看到完整挥拍和双脚的正手。')
+ const top=ordered[0].rank===1?sections.find(s=>s.n===27&&s.rank)||ordered[0]:ordered[0]
+ return {sections,top,length,player:pro.key}
 }

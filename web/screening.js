@@ -1,0 +1,90 @@
+import {center,dist,size,visible} from './analysis.js?v=18'
+
+// Look for thin painted lines on an otherwise fairly even playing surface.
+// This is supporting evidence only, never sufficient without a moving player.
+export function courtLines({data,width:w,height:h}){
+ const lum=new Float32Array(w*h)
+ for(let k=0;k<lum.length;k++)lum[k]=(data[4*k]+2*data[4*k+1]+data[4*k+2])*.25
+ function band(horizontal){
+  const bins=new Map(),steps=horizontal?8:18,run=horizontal?w:h
+  const gap=Math.max(4,Math.round(Math.min(w,h)*.025))
+  const off=horizontal?gap*w:gap
+  const floor=Math.max(gap,Math.floor(h*.4))
+  for(let u=horizontal?gap:floor;u<run-gap;u+=2){
+   for(let v=horizontal?floor:gap;v<(horizontal?h:w)-gap;v++){
+    const x=horizontal?u:v,y=horizontal?v:u
+    const i=y*w+x,L=lum[i],a=lum[i-off],b=lum[i+off]
+    if(L<122||L-Math.max(a,b)<29||Math.abs(a-b)>40)continue
+    if(Math.max(data[i*4],data[i*4+1],data[i*4+2])-Math.min(data[i*4],data[i*4+1],data[i*4+2])>75)continue
+    for(let m=-steps;m<=steps;m++){
+     const key=m*4096+Math.round((v-m*u/24)/3)
+     const bin=bins.get(key)
+     if(!bin)bins.set(key,{start:u,last:u,count:1})
+     else if(u!==bin.last){
+      bin.last=u
+      if(++bin.count>=run*(horizontal ? .08 : .065)&&u-bin.start>=.18*run)return true
+     }
+    }
+   }
+  }
+  return false
+ }
+ return band(true)&&band(false)
+}
+export function racketScore(detections,p){
+ if(!p)return 0
+ const scale=size(p)
+ let best=0
+ for(const {categories,boundingBox:b} of detections){
+  const cat=categories?.find(c=>c.categoryName==='tennis racket')
+  if(!cat||!b)continue
+  const pos=[b.originX+b.width/2,b.originY+b.height/2]
+  if(dist(pos,center(p))>3*scale || Math.max(b.width,b.height)>scale*3)continue
+  if([15,16].some(i=>visible(p,i)&&dist(p[i],pos)<1.8*scale) ||
+     (![15,16].some(i=>visible(p,i))&&dist(center(p),pos)<2*scale))best=Math.max(best,cat.score)
+ }
+ return best
+}
+export function hasRacket(scores){
+ return scores.some(s=>s>=.48)||scores.filter(s=>s>=.26).length>=2
+}
+export function preflight(rows){
+ const tracked=rows.filter(r=>r.p)
+ if(tracked.length<3)return 'missing'
+ for(const w of [15,16]){
+  let start
+  for(const {p} of tracked){
+   if(!visible(p,w))continue
+   const a=center(p),r=size(p)
+   const xy=[(p[w][0]-a[0])/r,(p[w][1]-a[1])/r]
+   if(!start)start=xy
+   if(dist(xy,start)>.32)return 'motion'
+  }
+ }
+ return 'still'
+}
+// Normalise motion against each frame's torso to reduce camera and walking effects.
+export function swingEvidence(poses,hand){
+ const w=hand==='right'?16:15
+ const points=[]
+ for(let i=8;i<=46;i++){
+  const p=poses[i]
+  if(!visible(p,w,11,12,23,24))continue
+  const [x,y]=center(p),s=size(p)
+  points.push({i,x:(p[w][0]-x)/s,y:(p[w][1]-y)/s})
+ }
+ const near=points.filter(q=>Math.abs(q.i-27)<=7 && Math.abs(q.y)<1.1)
+ if(points.length<5||near.length<2)return false
+ // Require multiple observations on both sides of a movement, not one outlier.
+ const swings=points.filter(a=>points.some(b=>b.i>a.i+1&&b.i-a.i<=16&&b.i>=20&&a.i<=33&&
+  Math.abs(a.x-b.x)>.22&&Math.hypot(a.x-b.x,a.y-b.y)>.4))
+ const xs=points.map(p=>p.x).sort((a,b)=>a-b)
+ return swings.length>=2 && xs.at(-2)-xs[1]>.25
+}
+export function validateStroke(poses,hand,scores,lines){
+ if(!poses[27]||poses.filter(Boolean).length<24)throw Error('没有持续看清球员。请点选自己的躯干，或换一段全身清晰的视频。')
+ if(!swingEvidence(poses,hand))throw Error('这一刻没看清连续的正手挥拍。请确认持拍手，拖到球接近拍面的瞬间，或换一段从侧面拍摄的正手。')
+ if(hasRacket(scores))return 'racket'
+ if(lines>=2)return 'court'
+ throw Error('这一段没有足够的网球线索，暂不生成报告。请换一段能看清球拍、场地线和完整正手挥拍的视频。')
+}
