@@ -6,7 +6,7 @@ import {readFileSync,readdirSync} from 'node:fs'
 import {payments} from '../worker/index.js'
 
 const origin='https://tennis.mistankite.com', first='a'.repeat(32), second='b'.repeat(32)
-const sku={sku_id:'one',currency:'CNY',price:'2.90',quota_amount:1,quota_unit:'COUNT',billing_mode:'QUANTITY'}
+const sku={sku_id:'one',currency:'CNY',price:'1.90',quota_amount:1,quota_unit:'COUNT',billing_mode:'QUANTITY'}
 function harness(opts={}){
   const db=new DatabaseSync(':memory:')
   for(const f of readdirSync('drizzle').filter(x=>x.endsWith('.sql')).sort())db.exec(readFileSync('drizzle/'+f,'utf8'))
@@ -133,8 +133,27 @@ test('network interruption before consume reuses saved parameters, even without 
   assert.deepEqual(calls[0].body,calls[1].body)
   assert.equal(h.spent.size,1)
 })
+test('live price is 190 fen for one unlock, including decimal values with a single fractional digit',async()=>{
+  for(const price of ['1.90','1.9',1.9]){
+    const h=harness({sku:{price}})
+    const config=await payments(new Request(origin+'/api/pay/config'),h.env)
+    assert.deepEqual(await config.json(),{enabled:true,priceFen:190,unit:'COUNT',units:1})
+    assert.equal(h.buys.size,0)
+    assert.equal((await h.login()('start')).state,'waiting')
+    const row=h.db.prepare('SELECT cents,units,quota_unit FROM pay_reviews').get()
+    assert.deepEqual({...row},{cents:190,units:1,quota_unit:'COUNT'})
+  }
+})
+test('a stale page cannot start an order after the provider changes the price',async()=>{
+  const product={charging_options:[sku]},h=harness({product})
+  const res=await payments(new Request(origin+'/api/pay/config'),h.env)
+  assert.equal((await res.json()).priceFen,190)
+  product.charging_options=[{...sku,price:'2.90'}]
+  assert.equal((await h.login()('start')).error,'plan')
+  assert.equal(h.buys.size+h.spent.size,0)
+})
 test('wrong currency, amount, mode, units or a non-provider URL cannot start checkout',async()=>{
-  for(const input of [{price:'2.99'},{quota_unit:'POINT'},{quota_amount:2},{currency:'USD'},{billing_mode:'ONE_TIME'}]){
+  for(const input of [{price:'2.90'},{price:'1.91'},{price:'1.89'},{price:'1.901'},{price:'2.99'},{quota_unit:'POINT'},{quota_amount:2},{currency:'USD'},{billing_mode:'ONE_TIME'}]){
     const h=harness({sku:input}),go=await h.login()
     assert.equal((await go('start')).error,'plan')
     assert.equal(h.buys.size,0)
@@ -164,7 +183,7 @@ test('readiness verifies the configured product without making payment available
   const h=harness()
   h.env.OPCPAY_MODE='verify'
   const res=await payments(new Request(origin+'/api/pay/readiness'),h.env)
-  assert.deepEqual(await res.json(),{ready:true,priceFen:290,unit:'COUNT',units:1,charging:false,provider:true,
+  assert.deepEqual(await res.json(),{ready:true,priceFen:190,unit:'COUNT',units:1,charging:false,provider:true,
     status:'ENABLED',offers:1,features:{purchase_entry:true,entitlement_query:true,consumption:true,
       purchase_request_query:true,transaction_query:false}})
   assert.equal((await h.post('start')).code,503)

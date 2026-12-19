@@ -20,7 +20,7 @@ const messages={
 }
 let current=null,restore,epoch=0,timer,expiry
 const timeout=ms=>typeof AbortSignal.timeout==='function'?AbortSignal.timeout(ms):undefined
-const config=fetch('/api/pay/config',{cache:'no-store',signal:timeout(6000)})
+const config=fetch('/api/pay/config',{cache:'no-store',signal:timeout(15000)})
   .then(r=>r.json()).catch(()=>({enabled:false}))
 async function request(action,review){
   const response=await fetch('/api/pay/'+action,{
@@ -208,7 +208,7 @@ export const checkout={
     config.then(async cfg=>{
       if(cfg.enabled && cfg.canonical){location.replace(cfg.canonical);return}
       $('payNotice').hidden=!cfg.enabled
-      if(cfg.enabled)$('payNotice').textContent='首次观看免费 · 每条 '+price(cfg)+' 解锁回放、下载和分享'
+      if(cfg.enabled)$('payNotice').textContent='首次观看免费 · '+price(cfg)+'/条解锁回放、下载和分享（需登录 ChatGPT）'
       const query=new URLSearchParams(location.search)
       await historyList()
       if(cfg.enabled && ['resume','return'].includes(query.get('pay'))){

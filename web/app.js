@@ -1,5 +1,5 @@
 import {analyse,choose,track,candidates,clamp} from './analysis.js'
-import {checkout} from './payments.js?v=12'
+import {checkout} from './payments.js?v=13'
 import {render} from './movie.js'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),slider=$('seek'),file=$('file')

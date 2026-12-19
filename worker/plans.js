@@ -1,14 +1,13 @@
-// The merchant approved a single video at CNY 2.90. Only a matching real SKU can be sold.
+// The merchant approved a single video at CNY 1.90. Only a matching real SKU can be sold.
 const flags=['entitlement_query','purchase_entry','consumption','purchase_request_query','transaction_query']
 export function matches(o,unit,units){
   return !!o && typeof o.sku_id==='string' && !!o.sku_id.trim() &&
     o.billing_mode==='QUANTITY' && (!o.entitlement_rule || o.entitlement_rule==='QUOTA') &&
-    o.currency==='CNY' && /^2\.90?$/.test(String(o.price)) &&
+    o.currency==='CNY' && /^1\.90?$/.test(String(o.price)) &&
     o.quota_unit===unit && o.quota_amount===units
 }
 export async function inspect(client,env){
-  const caps=await client.capabilities()
-  const product=await client.product()
+  const [caps,product]=await Promise.all([client.capabilities(),client.product()])
   const features=Object.fromEntries(flags.map(k=>[k,caps.capabilities?.[k]===true]))
   const options=Array.isArray(product.charging_options)?product.charging_options:[]
   const pointMode=!!env.OPCPAY_POINTS_PER_VIDEO

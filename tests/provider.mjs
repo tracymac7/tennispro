@@ -9,7 +9,7 @@ export default {
     if(path.endsWith('/capabilities') || path==='/target')return Response.json({provider_configured:true,
       capabilities:{purchase_entry:true,consumption:true,entitlement_query:true}})
     if(path.endsWith('/product'))return Response.json({capability_status:'ENABLED',billing_mode:'QUANTITY',
-      charging_options:[{sku_id:'local',billing_mode:'QUANTITY',currency:'CNY',price:'2.90',quota_unit:'COUNT',quota_amount:1}]})
+      charging_options:[{sku_id:'local',billing_mode:'QUANTITY',currency:'CNY',price:'1.90',quota_unit:'COUNT',quota_amount:1}]})
     return new Response(null,{status:404})
   }
 }

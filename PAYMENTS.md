@@ -5,7 +5,7 @@
 ## 运营者开通
 
 1. 在[一人付](https://ai6666.com/opcpay/)创建「拍序 RallyLens」，网址填 [拍序](https://tennis.mistankite.com/)。项目说明可填「在浏览器内分析用户的网球正手动作，首次播放免费，按条购买成片的回看、下载和分享功能」。
-2. 按一人付引导用支付宝扫码配置，核对「授权平台」是否为「碳基圈」，确认收款主体、服务条款和费率。按已选的方案设置人民币 2.90 元购买 1 次。完成审核后申请对应项目的 API Key。
+2. 按一人付引导用支付宝扫码配置，核对「授权平台」是否为「碳基圈」，确认收款主体、服务条款和费率。按已选的方案设置人民币 1.90 元购买 1 次。完成审核后申请对应项目的 API Key。
 3. 在托管拍序的服务端配置下表环境变量。个人 Cloudflare 账号目前管理 DNS。请将密钥存入站点的加密配置，不要写入网页、仓库、日志、命令历史或聊天。若密钥已暴露，请先更换再收费。
 
 | 名称 | 用途 |
@@ -17,7 +17,7 @@
 
 ## 检查与上线
 
-- 站点配置密钥和 verify 并部署后，打开[只读检查](https://tennis.mistankite.com/api/pay/readiness)。仅请求 capabilities 和 product，不查用户、不生成付款链接、不核销。检查结果可能缓存 30 秒。核对 ready 为 true、status 为 ENABLED、priceFen 为 290、unit 为 COUNT、units 为 1、charging 为 false。未匹配或必要权限缺失时仍免费。
+- 站点配置密钥和 verify 并部署后，打开[只读检查](https://tennis.mistankite.com/api/pay/readiness)。仅请求 capabilities 和 product，不查用户、不生成付款链接、不核销。检查结果可能缓存 30 秒。核对 ready 为 true、status 为 ENABLED、priceFen 为 190、unit 为 COUNT、units 为 1、charging 为 false。未匹配或必要权限缺失时仍免费。
 - 也可在配置好同一加密环境变量的可信 Node 服务端运行 npm run pay:check。该命令只打印能力、套餐字段和选择结果，未配置密钥时不联网。网站使用 opcpay 0.3.5，构建只将 SDK 放进 Worker，移除包内独立 Node CLI。Worker 端使用 manual 处理重定向，遇到 3xx 拒绝响应，避免转发密钥。参考[接口文档](https://ai6666.com/opcpay/docs/)。
 - 正式上线前，确认目标用户可以使用托管平台的 ChatGPT 登录和支付宝，确认收款、售后及退款处理安排。站点公开，生成和首次观看无需登录。只有解锁时需要登录。切换 live 并重新部署后才允许真实交易。预检通过只表示必要能力和套餐匹配。完整验收还需要获授权的实付和核销。
 - 用户在原浏览器生成视频，选择解锁，登录后查询额度。余额不足时使用支付宝入口或二维码。支付完成返回网站后核对可用额度，再点「使用 1 次解锁本条」。回跳地址为 https://tennis.mistankite.com/?pay=return&review= 加本地随机视频编号。若支付宝打开另一个浏览器，回到原浏览器的「本机的解锁记录」继续。
