@@ -341,3 +341,24 @@ test('a second browser cannot claim a paid or pending clip using only its return
   assert.equal((await other('check')).error,'owner')
   assert.equal(h.spent.size,1)
 })
+test('quantity offers without an optional decision support purchase, recheck and one confirmed debit',async()=>{
+  const access={decision:undefined},h=harness({access}),go=h.browser()
+  assert.equal((await go('prepare')).state,'insufficient')
+  assert.equal(h.buys.size,0)
+  assert.equal((await go('start')).state,'waiting')
+  h.balance.value=1
+  access.remaining='1'
+  assert.equal((await go('check')).state,'ready')
+  assert.equal(h.spent.size,0)
+  assert.equal((await go('unlock')).state,'unlocked')
+  assert.equal(h.spent.size,1)
+  assert.equal((await go('check')).state,'unlocked')
+})
+test('missing decisions do not allow invalid, missing or contradictory balances to trigger payment',async()=>{
+  for(const fields of [{remaining:null},{remaining:undefined},{remaining:-1},{remaining:''},{remaining:false},
+    {remaining:'0e0'},{remaining:1},{quota_unit:undefined},{decision:'DENY'},{decision:'UNKNOWN'}]){
+    const h=harness({access:{decision:undefined,...fields}})
+    assert.equal((await h.browser()('start')).error,'access')
+    assert.equal(h.spent.size+h.buys.size,0)
+  }
+})

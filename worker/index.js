@@ -143,14 +143,20 @@ async function operate(action,id,buyer,env,client){
   const a=await client.access(buyer,r.units)
   ensure((!a.capability_status || a.capability_status==='ENABLED') && (!a.user_id || a.user_id===buyer) &&
     (!a.quota_unit || a.quota_unit===r.quota_unit),409,'plan')
-  const balance=Number.isSafeInteger(a.remaining) && a.remaining>=0
-  if(a.access_granted===true && a.requires_consumption===true && a.decision==='ALLOW' &&
-    a.quota_unit===r.quota_unit && balance && a.remaining>=r.units){
+  // OPCPay quantity plans may omit decision. Use the explicit quantity fields
+  // in that case, but never reinterpret a denial, an unknown or a null balance.
+  const remaining=typeof a.remaining==='string' && /^\d+$/.test(a.remaining)?Number(a.remaining):a.remaining
+  const balance=Number.isSafeInteger(remaining) && remaining>=0
+  const noDecision=a.decision==null || a.decision===''
+  if(a.access_granted===true && a.requires_consumption===true && (noDecision || a.decision==='ALLOW') &&
+    a.quota_unit===r.quota_unit && balance && remaining>=r.units){
     if(action==='unlock')return redeem(db,r,client,true)
     return {state:'ready',reference:r.purchase,...publicPlan(plan)}
   }
-  ensure(a.access_granted===false && a.decision==='PURCHASE_REQUIRED' &&
-    (a.remaining==null || (balance && a.remaining<r.units)),503,'pending')
+  const short=balance && remaining<r.units
+  const needsPurchase=a.decision==='PURCHASE_REQUIRED' && (remaining==null || short)
+  const emptyQuota=noDecision && short && a.quota_unit===r.quota_unit
+  ensure(a.access_granted===false && (needsPurchase || emptyQuota),503,'access')
   if(action==='start')return checkout(db,r,client,features)
   if(r.state==='new')return {state:'insufficient',reference:r.purchase}
   return {state:'waiting',reference:r.purchase}

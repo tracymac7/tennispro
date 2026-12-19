@@ -14,6 +14,7 @@ const messages={
   expired:'原付款入口已过期。如已付款请查询解锁，切勿重复付款。',
   link:'付款链接未通过验证，请稍后重试。',
   review:'核销未完成，请保留订单编号联系网站运营者，不要重复购买。',
+  access:'暂时无法核实可用次数，请稍后重试。已付款请勿重复购买。',
   pending:'正在确认订单，请稍后查询，无需重新付款。',
   unavailable:'暂时无法确认支付结果，请保留本页并稍后重试。已付款请勿重复支付。'
 }
@@ -188,7 +189,7 @@ async function submit(op){
   }catch(e){
     if(tag!==epoch)return
     status.textContent=messages[e.message]||messages.unavailable
-    if(['plan','link','expired','review','owner','session'].includes(e.message))hideCode()
+    if(['plan','link','expired','review','owner','session','access'].includes(e.message))hideCode()
     if(e.message==='missing'){
       status.textContent='没有查到这条视频的解锁记录。已付款请保留订单编号，不要重复购买。'
       action.hidden=true
