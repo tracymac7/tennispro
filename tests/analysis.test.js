@@ -116,3 +116,66 @@ test('poor wrist visibility suppresses arm claims, clear crowding receives a con
  ps[27][16][2]=0
  assert.equal(analyse(ps,'right').sections[2].rank,0)
 })
+
+import {keyframes,framing,lesson,captureEvidence} from '../web/evidence.js'
+test('each comparison uses the two relevant original moments and their own timestamps',()=>{
+ const ps=series(),report=analyse(ps,'right')
+ const times=report.sections.map(s=>keyframes(ps,s,8.53))
+ assert.deepEqual(times.map(group=>group.map(pic=>pic.i)),[[15,27],[15,22],[22,27],[39,46]])
+ assert.equal(times[0][0].time.toFixed(2),'8.13')
+ assert.equal(times[1][1].time.toFixed(2),'8.36')
+ assert.equal(times[2][1].time.toFixed(2),'8.53')
+ assert.equal(times[3][0].time.toFixed(2),'8.93')
+})
+test('only visible joints can have marks and the crop stays within the original',()=>{
+ const ps=series(),report=analyse(ps,'right')
+ for(const s of report.sections){
+  const shot=framing(ps[s.n],s,report.length,270,290,ps[27])
+  assert.ok(shot.sx>=0&&shot.sy>=0&&shot.sx+shot.side<=270&&shot.sy+shot.side<=290)
+  assert.ok(shot.lines.length>=1)
+  assert.ok(shot.lines.every(l=>l.points.every(p=>p.every(x=>x>=0&&x<=500))))
+  assert.equal(framing(null,s,report.length,270,290,ps[27]).lines.length,0)
+ }
+ const arm=report.sections[2]
+ ps[27][16][2]=0
+ assert.equal(keyframes(ps,arm,5)[1].i,26)
+ assert.deepEqual(framing(ps[27],arm,report.length,270,290,ps[27]).lines,[])
+})
+test('the pro demonstrations align to the correct player and cover the selected phase',()=>{
+ for(const [player,target] of [['rola',55],['sharapova',71]]){
+  const ranges=[15,22,27,39].map(n=>lesson(player,n))
+  assert.equal(ranges[2].still,target/29.97)
+  assert.ok(ranges.every(r=>r.start>0&&r.start<r.still&&r.still<r.end&&r.end<3.4&&r.watch))
+  assert.equal(new Set(ranges.map(r=>r.start)).size,4)
+  for(const ext of ['mp4','webm'])assert.ok(existsSync('web/'+ranges[0].file+'.'+ext))
+ }
+})
+test('stills survive a local structured clone without persisting the original video',async t=>{
+ const poses=series(),report=analyse(poses,'right'),reads=[]
+ const frames=poses.map(()=>({width:300,height:280}))
+ const canvas={getContext:()=>({drawImage(){}}),toBlob:cb=>cb(new Blob(['photo'],{type:'image/jpeg'}))}
+ globalThis.document={createElement:()=>canvas}
+ t.after(()=>{delete globalThis.document})
+ const captures=await captureEvidence({poses,frames,report,stamp:3,check(){},sourceAt:async t=>{reads.push(t);return {videoWidth:1200,videoHeight:1120}}})
+ assert.equal(reads.length,5)
+ assert.ok(reads.every((n,i)=>!i||n>reads[i-1]))
+ const shots=Object.values(structuredClone(captures)).flat()
+ assert.equal(shots.length,8)
+ assert.ok(shots.every(p=>p.image.type==='image/jpeg'&&!p.src&&!p.url))
+ assert.equal(canvas.width,0)
+})
+
+test('a single erratic knee frame cannot contradict the marked photograph',()=>{
+ const ps=series()
+ for(const i of [14,16])ps[i][25][0]=111
+ ps[15][25][0]=80
+ const report=analyse(ps,'right')
+ const leg=report.sections[0],pics=keyframes(ps,leg,7)
+ assert.equal(leg.ids[1],25)
+ assert.notEqual(pics[0].i,15)
+ for(const pic of pics){
+  const geometry=framing(ps[pic.i],leg,report.length,270,290,ps[27])
+  assert.ok(leg.measure.includes(geometry.degrees+'°'))
+ }
+ assert.equal(pics[0].time,7+(pics[0].i-27)/30)
+})

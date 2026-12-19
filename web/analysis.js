@@ -48,9 +48,23 @@ export function candidates(rows){
  for(const item of scored.sort((a,b)=>b.score-a.score))if(picks.length<3&&!picks.some(t=>Math.abs(t-item.t)<1.05)) picks.push(item.t)
  return picks
 }
-const sample=(ps,n,f,r=1)=>median(ps.slice(n-r,n+r+1).map(p=>p?f(p):null))
+// Pick the observed frame closest to the local median, rather than putting
+// measurements from one pose on a photograph of another. Keep the time on ties.
+export function representative(ps,n,ids){
+ const metrics=p=>{
+  if(ids.length===3)return [angle(...ids.map(j=>p[j]))]
+  if(ids.length===4)return [Math.abs(p[11][0]-p[12][0]),Math.abs(p[23][0]-p[24][0])]
+  return [center(p)[0]-mid(p[27],p[28])[0]]
+ }
+ const rows=[n,n-1,n+1].filter(i=>visible(ps[i],...ids)).map(i=>({i,v:metrics(ps[i])}))
+  .filter(row=>row.v.every(Number.isFinite))
+ if(!rows.length)return null
+ const med=rows[0].v.map((_,k)=>median(rows.map(row=>row.v[k])))
+ const error=row=>row.v.reduce((sum,x,k)=>sum+Math.abs(x-med[k]),0)
+ return rows.sort((a,b)=>error(a)-error(b))[0]
+}
 function joint(ps,n,j){
- return sample(ps,n,p=>visible(p,j-2,j,j+2)?angle(p[j-2],p[j],p[j+2]):null)
+ return representative(ps,n,[j-2,j,j+2])?.v[0]??null
 }
 export function analyse(ps,hand,player='rola'){
  const pro=referenceFor(player,hand)
@@ -60,20 +74,24 @@ export function analyse(ps,hand,player='rola'){
  const hands=ps.slice(14,37).filter(p=>visible(p,w)).map(p=>[(p[w][0]-center(p)[0])/length,(p[w][1]-center(p)[1])/length])
  if(hands.length>=8&&hands.every(pt=>dist(hands[0],pt)<.18))throw Error('这段画面里的持拍手移动很小，请确认持拍手和击球时间，再试一次。')
  const knee=[25,26].map(j=>({j,start:joint(ps,15,j),end:joint(ps,27,j)})).filter(x=>x.start&&x.end).sort((a,b)=>a.start-b.start)[0]
- const width=n=>sample(ps,n,p=>Math.abs(p[11][0]-p[12][0]))
- const shoulder=[width(15),width(22),width(27)]
- const elbow=joint(ps,27,w-2)
- const shift=n=>sample(ps,n,p=>visible(p,27,28)?(center(p)[0]-mid(p[27],p[28])[0])/length:null)
+ const trunkAt=n=>representative(ps,n,[11,12,23,24])?.v
+ const startWidths=trunkAt(15),forwardWidths=trunkAt(22)
+ const armFrame=representative(ps,27,[w-4,w-2,w])
+ const elbow=armFrame?.v[0]??null
+ const shift=n=>{
+  const row=representative(ps,n,[11,12,23,24,27,28])
+  return row?row.v[0]/length:null
+ }
  const lean=shift(39)
- const pose=ps[27]
- const reach=visible(pose,w)?dist(pose[w],pose[w-4])/length:null
+ const pose=armFrame?ps[armFrame.i]:null
+ const reach=pose&&visible(ps[27],w)?dist(pose[w],pose[w-4])/length:null
  const sections=[]
  function add(n,title,measure,tip,rank,ids,drill,issue,effect,check){
   const reference=pro.reference[sections.length]
   sections.push({n,title,measure,reference,tip,rank,ids,drill,issue,effect,check})
 
  }
- let j=knee?.j||25,delta=knee?knee.end-knee.start:null
+ const j=knee?.j||25,delta=knee?knee.end-knee.start:null
  const side=j===25?'左':'右'
  const tall=knee&&knee.start>158 && knee.end>154
  const late=knee&&!tall&&delta<4&&knee.start<155
@@ -83,11 +101,9 @@ export function analyse(ps,hand,player='rola'){
   tall?'准备时'+side+'腿较直，留给蹬地的空间小':late?'从蓄力到触球，'+side+'腿伸展不明显':'屈膝与支撑',
   tall?'遇到低球时，手臂可能要单独向下够球。':'如果双腿一直蹲着，前挥就更依赖手臂。低球时可以多保持一会儿屈膝。',
   '引拍能稳住，向前挥拍时身体自然升起，不用踮脚抢着起身。')
- const hipWidth=n=>sample(ps,n,p=>Math.abs(p[23][0]-p[24][0]))
- const hips=[hipWidth(15),hipWidth(22)]
- const readable=shoulder.every(Number.isFinite)&&hips.every(Number.isFinite)
- const shoulderChange=readable?Math.round(Math.abs(shoulder[1]-shoulder[0])*100/length):null
- const hipChange=readable?Math.round(Math.abs(hips[1]-hips[0])*100/length):null
+ const readable=!!(startWidths&&forwardWidths)
+ const change=k=>readable?Math.round(Math.abs(forwardWidths[k]-startWidths[k])*100/length):null
+ const shoulderChange=change(0),hipChange=change(1)
  const quiet=readable&&shoulderChange<7,still=readable&&hipChange<5
  const trunk=!readable?'换个斜侧机位，让双肩和髋部保持可见。':quiet&&still?'蹬地后让腰带扣先转向前方，再让胸口带着手臂走。':quiet?'腰转动后，让胸口接着转向出球方向，别只把手往前送。':still?'先踩稳再转髋，让肩跟着髋走，避免只转上半身。':'保持身体带着手臂一起向前挥拍的节奏。'
  add(22,'髋肩衔接',!readable?'髋肩轮廓不清楚':'前挥初段，髋宽变化约为躯干长的 '+hipChange+'%，肩宽变化约为 '+shoulderChange+'%',trunk,!readable?0:quiet||still?3:1,[11,12,23,24],

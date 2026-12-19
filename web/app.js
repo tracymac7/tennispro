@@ -1,8 +1,9 @@
-import {analyse,choose,track,candidates,clamp} from './analysis.js?v=18'
+import {analyse,choose,track,candidates,clamp} from './analysis.js?v=19'
 import {checkout} from './payments.js?v=17'
 import {render} from './movie.js?v=18'
 import {referenceFor} from './players.js?v=18'
-import {showReport} from './report.js?v=18'
+import {showReport,clearReport} from './report.js?v=19'
+import {captureEvidence} from './evidence.js?v=19'
 import {courtLines,preflight,racketScore,hasRacket,validateStroke} from './screening.js?v=18'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),slider=$('seek'),file=$('file')
@@ -18,6 +19,7 @@ function announce(title,percent,note){
  $('status').textContent=title;$('progress').value=percent;$('message').textContent=note
 }
 function stopResult(){
+ clearReport()
  checkout.clear()
  out.pause();out.removeAttribute('src');out.load()
  if(resultURL)URL.revokeObjectURL(resultURL)
@@ -263,6 +265,11 @@ $('make').onclick=()=>{
    const screening=context?validateStroke(poses,hand,context.scores,context.lines):'demo'
    const report=analyse(poses,hand,pro.key)
    report.screen=screening
+   announce('正在截取动作关键帧',44,'从原片提取蓄力、前挥、触球和回位画面。')
+   report.photos=await captureEvidence({frames,poses,report,stamp:nullAt,check,sourceAt:async t=>{
+    await seek(t,signal);return v
+   }})
+   check()
    const atlas=new Image();atlas.src=pro.atlas
    try{await atlas.decode()}catch{throw Error('对比素材暂时加载失败，请检查网络后重试。')}
 
@@ -296,7 +303,7 @@ async function showResult(blob,report,hand,check,restored=null){
  $('redo').hidden=!!restored
  await checkout.attach({blob,report,hand,time:nullAt,demo},restored,download)
  check();screen('done');out.muted=true
- if(!restored)out.play().catch(()=>{})
+ // The full replay stays paused until the viewer chooses to use the first watch.
 
 }
 $('redo').onclick=()=>{stopResult();screen('edit');seekTo(nullAt);setPoint(point)}
