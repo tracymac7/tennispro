@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
-import { analyse, angle, candidates, choose, track, visible } from '../dist/analysis.js'
-import { duration } from '../dist/movie.js'
+import { analyse, angle, candidates, choose, track, visible } from '../web/analysis.js'
+import { duration } from '../web/movie.js'
 
 function player(i,scale=1,x=0){
  const p=Array.from({length:33},()=>[0,0,0])
@@ -44,7 +44,7 @@ test('no tracking or still frame does not yield a fabricated diagnosis',()=>{
  assert.deepEqual(candidates([{t:1},{t:2},{t:3}]),[])
 })
 test('checks presence of local model weights and playable sample files',()=>{
- const dir='dist/engine/move/',model=JSON.parse(readFileSync(dir+'model.json'))
+ const dir='web/engine/move/',model=JSON.parse(readFileSync(dir+'model.json'))
  for(const b of model.weightsManifest)for(const path of b.paths)assert.ok(existsSync(dir+path))
- for(const name of ['engine/pose_landmarker_lite.task','assets/demo.webm','assets/demo.mp4','assets/rola.webp','assets/cover.webp'])assert.ok(existsSync('dist/'+name))
+ for(const name of ['engine/pose_landmarker_lite.task','assets/demo.webm','assets/demo.mp4','assets/rola.webp','assets/cover.webp'])assert.ok(existsSync('web/'+name))
 })

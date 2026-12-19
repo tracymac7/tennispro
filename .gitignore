@@ -7,3 +7,8 @@ test-results/
 *.zip
 *.tar.gz
 upload/
+/dist/
+/.sites-runtime/
+/.wrangler/
+.dev.vars*
+*.pem

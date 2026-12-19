@@ -1,4 +1,5 @@
 import {analyse,choose,track,candidates,clamp} from './analysis.js'
+import {checkout} from './payments.js?v=11'
 import {render} from './movie.js'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),slider=$('seek'),file=$('file')
@@ -14,6 +15,7 @@ function announce(title,percent,note){
  $('status').textContent=title;$('progress').value=percent;$('message').textContent=note
 }
 function stopResult(){
+ checkout.clear()
  out.pause();out.removeAttribute('src');out.load()
  if(resultURL)URL.revokeObjectURL(resultURL)
  resultURL=null;$('share').onclick=null;$('save').removeAttribute('href')
@@ -21,7 +23,7 @@ function stopResult(){
 function reset(){
  running++;job?.abort();stopResult();v.pause();v.removeAttribute('src');v.load()
  if(sourceURL)URL.revokeObjectURL(sourceURL)
- sourceURL=null;file.value='';setPoint(null);screen('home')
+ sourceURL=null;file.value='';setPoint(null);screen('home');checkout.history()
 }
 function notice(err){
  $('error').textContent=err.message||'视频处理失败，请换一个视频重试。'
@@ -112,7 +114,18 @@ function loadClip(f){
   const paths=demo?(v.canPlayType('video/mp4; codecs="avc1.42E01E"')?['assets/demo.mp4','assets/demo.webm']:['assets/demo.webm','assets/demo.mp4']):[sourceURL=URL.createObjectURL(f)]
   for(let i=0;i<paths.length;i++){
    check()
-   try{await waitMedia('loadeddata',signal,()=>{v.src=paths[i];v.load()});break}
+   try{
+    // Some static hosts return the whole demo even for a byte-range request.
+    // Seek in a local Blob, exactly as for an uploaded file.
+    if(demo){
+     const response=await fetch(paths[i],{signal})
+     if(!response.ok)throw Error('示例视频暂时无法加载。')
+     const blob=await response.blob();check()
+     if(sourceURL)URL.revokeObjectURL(sourceURL)
+     sourceURL=URL.createObjectURL(blob)
+    }
+    await waitMedia('loadeddata',signal,()=>{v.src=sourceURL;v.load()});break
+   }
    catch(e){if(i===paths.length-1)throw e}
   }
   check()
@@ -180,7 +193,7 @@ $('make').onclick=()=>{
   }finally{for(const a of frames)a.width=0;c.width=0}
  })
 }
-async function showResult(blob,report,hand,check){
+async function showResult(blob,report,hand,check,restored=null){
  if(blob.size<5000)throw Error('视频未能正确生成，请换用新版浏览器。')
  stopResult()
  resultURL=URL.createObjectURL(blob)
@@ -197,13 +210,18 @@ async function showResult(blob,report,hand,check){
   const time=5+j*7.5
   stamp.textContent='00:'+String(time).padStart(time%1?4:2,'0')
   b.append(s.title,stamp)
-  b.onclick=()=>{out.currentTime=time;out.play().catch(()=>{});out.scrollIntoView({block:'center',behavior:'smooth'})}
+  b.onclick=()=>{if(!checkout.chapter())return;out.currentTime=time;out.play().catch(()=>{});out.scrollIntoView({block:'center',behavior:'smooth'})}
   $('chapters').append(b)
  }
  const files=[new File([blob],name,{type:blob.type})]
  $('share').hidden=!navigator.canShare?.({files})
- $('share').onclick=()=>navigator.share({files}).catch(e=>{if(e.name!=='AbortError')notice(Error('无法调用分享菜单，请点下载视频。'))})
- check();screen('done');out.muted=true;out.play().catch(()=>{})
+ $('share').onclick=()=>checkout.allowed()&&navigator.share({files}).catch(e=>{if(e.name!=='AbortError')notice(Error('无法调用分享菜单，请点下载视频。'))})
+ check()
+ $('redo').hidden=!!restored
+ await checkout.attach({blob,report,hand,time:nullAt,demo},restored)
+ check();screen('done');out.muted=true
+ if(!restored)out.play().catch(()=>{})
+
 }
 $('redo').onclick=()=>{stopResult();screen('edit');seekTo(nullAt);setPoint(point)}
 for(const b of document.querySelectorAll('.reset'))b.onclick=reset
@@ -217,3 +235,12 @@ const drop=$('drop')
 drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')}
 drop.ondragleave=()=>drop.classList.remove('over')
 drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');if(e.dataTransfer.files[0])loadClip(e.dataTransfer.files[0])}
+
+checkout.init(async record=>{
+ reset()
+ const token=++running
+ demo=false;nullAt=record.time
+ const check=()=>{if(token!==running)throw new DOMException('已取消','AbortError')}
+ try{await showResult(record.blob,record.report,record.hand,check,record)}
+ catch(e){if(e.name!=='AbortError')notice(e)}
+})
