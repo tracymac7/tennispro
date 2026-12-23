@@ -30,7 +30,7 @@ test('switches striking arm and identifies knee extension prompt',()=>{
  assert.deepEqual(r.sections[2].ids,[12,14,16])
  assert.deepEqual(l.sections[2].ids,[11,13,15])
  assert.equal(r.top.n,15)
- assert.equal(duration,41)
+ assert.equal(duration,49)
 })
 test('occlusion suppresses knee and balance claims',()=>{
  const p=rotating();for(const row of p){row[27][2]=.1;row[28][2]=.1}

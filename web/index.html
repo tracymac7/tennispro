@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6f8f5">
 <title>拍序 RallyLens · 网球正手分析</title>
 <meta name="description" content="上传你的网球视频，查看单拍评分和动作截图，从屈膝到随挥看懂发力链，生成可下载的中文分析短片。">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=24">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=25">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
 <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="3"/><path d="m17 10 5-3v10l-5-3"/></symbol>
@@ -38,7 +38,7 @@
 <div class="features">
 <article><svg><use href="#swing"/></svg><div><h2>发力链拆解</h2><p>标出膝、髋、肩和手腕的位置，分段回看从蓄力到随挥的动作。</p></div></article>
 <article><svg><use href="#split"/></svg><div><h2>正手动作评分</h2><p>从屈膝、转体到击球和收拍，给看得清的环节打分，找出你的强项。</p></div></article>
-<article><svg><use href="#target"/></svg><div><h2>个人动作报告</h2><p>用你的原片截图标出问题，按环节给出下一球的练习要点。</p></div></article>
+<article><svg><use href="#target"/></svg><div><h2>个人动作报告</h2><p>对照你的动作截图和骨架慢放，看懂下一球怎么练。</p></div></article>
 </div></section>
 <video id="input" playsinline muted preload="auto" disablepictureinpicture hidden></video>
 <section id="retry" hidden aria-labelledby="retry-title">
@@ -73,6 +73,21 @@
 <div class="finding" aria-live="polite"><div id="priority"></div><h2 id="focus"></h2><p id="impact"></p></div>
 <div class="correction"><svg aria-hidden="true"><use href="#target"/></svg><div><b id="coach-heading">下一球这样改</b><p id="cue"></p></div></div>
 <div class="lesson-grid">
+<section id="lesson" aria-labelledby="lesson-title" hidden>
+ <div class="row-title"><h3 id="lesson-title">发力示范</h3><button type="button" id="lesson-angle">切换俯视</button></div>
+ <div class="lesson-player">
+  <div class="lesson-legend"><span id="lesson-side"></span><span id="legend-a"></span><span id="legend-b"></span></div>
+  <canvas id="lesson-stage" width="900" height="600" role="img" aria-describedby="lesson-hint">正手动作骨架慢放</canvas>
+  <div class="lesson-controls">
+   <button type="button" id="lesson-play">播放</button>
+   <input id="lesson-time" type="range" aria-label="示范进度" min="0" max="8" step="0.01" value="0">
+   <span id="lesson-clock">0:00</span><button type="button" id="lesson-speed">1×</button>
+  </div>
+  <div id="lesson-steps" role="group" aria-label="定格查看动作"><button type="button"></button><button type="button"></button><button type="button"></button></div>
+  <p id="lesson-hint"></p>
+ </div>
+ <p class="lesson-note">点选阶段可定格查看。骨架演示一种正手发力节奏，实际动作因来球和站位而异。</p>
+</section>
 <div class="proof">
 <div class="row-title"><h3 id="mine">你的动作截图</h3><button id="marks" type="button" aria-pressed="true">隐藏标记</button></div>
 <div id="stills"></div><p id="old-proof" hidden>这条记录生成于截图功能上线前。可在完整分析视频里查看原有的定格画面。</p>
@@ -116,6 +131,6 @@
 <template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点、截取动作画面和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>使用回放、下载和分享功能时，浏览器可能在本机暂存成片、动作截图和分析，7 天后再次打开网站时清理。可在首页手动移除。换浏览器或清除数据后可能无法恢复。请避免在公用设备上操作。</p><p>本站通过安全 Cookie 识别此浏览器，最长保留一年。服务器使用匿名访客编号、随机视频编号和相关订单记录核验访问权限。涉及交易时，由一人付和支付宝处理，原片和成片均不会发送给它们。</p><p>成片包含原视频画面，请先征得出镜人同意。离开页面前记得下载，使用系统分享时由你选择接收方。</p></template>
 <template id="about-text"><h2>如何看这份分析</h2><p>每次自动分析一拍底线正手。系统分段检查前景球员的双手轨迹、肩髋方向和随挥，找到一次完整的挥拍就开始生成。没有找到时会提示重新上传。</p>
 <p>屈膝与伸展占 25%，髋肩衔接占 35%，挥拍空间和随挥平衡各占 20%。只计算能看清的项目，少于两项不出分。分数用于同一人、相近机位的训练复盘，不能认定球员水平。时间定位、来球、遮挡和机位都可能改变分数。</p>
-<p>报告中的时间是根据挥拍动作估计的触球时刻。支持的设备使用本机的 EfficientDet 检测球拍，拍子不清或设备不支持时会参考场地线。筛查可能误判，无法自动确认球是否触拍或区分所有相似运动。</p><p>MediaPipe Pose 估计身体关键点和肩髋方向。备用 MoveNet 使用二维投影，角度变化太小时不评转体。单机位无法测出实际力量、球速或关节力矩。</p>
+<p>骨架示范使用通用正手模型，按持拍手、分析环节和练习要点显示。示范中的动作已放慢，角度和速度仅用于说明动作顺序。原片截图中的时间来自估计的触球时刻。支持的设备使用本机的 EfficientDet 检测球拍，拍子不清或设备不支持时会参考场地线。筛查可能误判，无法自动确认球是否触拍或区分所有相似运动。</p><p>MediaPipe Pose 估计身体关键点和肩髋方向。备用 MoveNet 使用二维投影，角度变化太小时不评转体。单机位无法测出实际力量、球速或关节力矩。</p>
 <h3>示例素材</h3><p>查看<a href="credits.html#sharapova" target="_blank" rel="noopener">视频来源与许可</a>。首页封面为 AI 生成的示意图。</p><p><a href="engine/APACHE-LICENSE.txt">MediaPipe / EfficientDet / TensorFlow.js / MoveNet</a> · <a href="engine/MP4-LICENSE.txt">mp4-muxer</a></p></template>
-<script type="module" src="app.js?v=24"></script></body></html>
+<script type="module" src="app.js?v=25"></script></body></html>

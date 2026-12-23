@@ -1,7 +1,7 @@
 // Coarse-to-fine forehand search. All positions are relative to the moving
 // torso, in units of torso length. A high action score never affects selection.
-import {analyse,InsufficientEvidence,center,clamp,dist,median,size,track,visible} from './analysis.js?v=24'
-import {swingEvidence,preflight,validateStroke} from './screening.js?v=24'
+import {analyse,InsufficientEvidence,center,clamp,dist,median,size,track,visible} from './analysis.js?v=25'
+import {swingEvidence,preflight,validateStroke} from './screening.js?v=25'
 
 export const noShot='没有找到完整的正手挥拍，请重新上传视频。'
 const before=.501,after=.734

@@ -121,7 +121,7 @@ function rotation(ps){
  const label=delayed?'主要转肩出现在触球之后':quiet?'前挥时髋肩变化偏小':stall?'转肩与前挥衔接偏弱':'前挥时髋肩顺势展开'
  const measure=depth?'引拍到触球，肩线估计转了 '+round(sc)+'°，髋线约 '+round(hc)+'°':
   '肩线投影变幅约为躯干长的 '+round(sc)+'%，髋线约 '+round(hc/1.55)+'%'
- return {points:delayed||quiet||stall?Math.min(74,points):points,frames:[a.i,b.i],measure,label,depth,
+ return {lessonKey:delayed?'late':quiet?'small':stall?'pause':null,points:delayed||quiet||stall?Math.min(74,points):points,frames:[a.i,b.i],measure,label,depth,
   effect:delayed?'球快到拍面时，转肩还没跟上，手臂容易先去够球。':quiet?'前挥中躯干参与的迹象较少，留给手臂加速的时间更短。':stall?'触球前最后一段的转体和挥拍没有明显同步。':'从引拍到触球，腰带和肩线都在向击球方向转动。',
   tip:delayed?'来球落地前先侧身，前挥时让胸口随腰带一起转向来球。':quiet?'引拍时用非持拍手带肩转身，再让腰带带着胸口转回。':stall?'引拍后别停住胸口，让转身和挥拍连成一个动作。':'保留侧身准备，让转身自然带动手臂向前。'}
 }
@@ -137,13 +137,13 @@ function evaluate(ps,hand){
   const rank=score===null?0:score>=80?1:score>=65?2:3
   sections.push({n,title,badge,score,rank,ids,frames:result?.frames??defaults,labels,
    measure:result?.measure??'连续画面不足，不计分',issue:result?.label??'这组关节没看清',
-   freeHand:result?.freeHand,effect:result?.effect??'无法从这段画面可靠判断。',tip:result?.tip??retake,drill,check})
+   lessonKey:result?.lessonKey,freeHand:result?.freeHand,effect:result?.effect??'无法从这段画面可靠判断。',tip:result?.tip??retake,drill,check})
  }
  const leg=[loadLeg(ps,25),loadLeg(ps,26)].filter(Boolean).sort((a,b)=>b.points-a.points||a.a-b.a)[0]
  if(leg){
   const {points,start,end,a,b,d,late,ids}=leg,side=ids[1]===25?'左':'右'
   const early=late<Math.max(5,.29*d)&&d>=15,flat=d<12,high=a>153
-  add(ids,{points:early||flat||high?Math.min(74,points):points,frames:[start.i,end.i],
+  add(ids,{lessonKey:high?'high':flat?'flat':early?'early':null,points:early||flat||high?Math.min(74,points):points,frames:[start.i,end.i],
    measure:side+'膝约 '+a+'° → '+b+'°，'+(d>=0?'伸展':'弯曲')+Math.abs(d)+'°',
    label:high?'准备时膝盖接近伸直':flat?'前挥时屈伸变化较小':early?'伸膝集中在前挥之前':d>26?'屈膝后顺势蹬伸':'前挥时有屈伸配合',
    effect:high?'准备时重心较高，遇到低球要额外下探。':flat?'这一侧膝盖从准备到触球的变化较小，留意是否一直蹲着打。':early?'这条腿在触球前已完成大部分伸展，留给向前送拍的幅度较小。':'膝盖先弯曲，再随前挥逐渐打开，给挥拍留出了节奏。',
@@ -167,7 +167,7 @@ function evaluate(ps,hand){
   const typicalReach=median(nearby.map(r=>r.v[1]))
   const stable=1-ramp(median(nearby.map(r=>Math.abs(r.v[1]-typicalReach))),3,32)
   const points=14+34*freedom+18*open+16*Math.max(open,freedom)+15*stable
-  add(arm,{points:crowded?Math.min(points,58):points,frames:[before?.i??21,contact.i],
+  add(arm,{lessonKey:crowded?'crowded':short?'short':null,points:crowded?Math.min(points,58):points,frames:[before?.i??21,contact.i],
    measure:'肘角约 '+deg+'°，肩腕间距约为躯干长的 '+round(span)+'%',
    label:crowded?'触球时手肘挤在身侧':short?'肩腕在画面中较靠近':span>=81?'触球时手臂舒展':'持拍手留有挥拍空间',
    effect:crowded?'肘角与肩腕间距都偏小，拍子向前通过的空间可能受限。':short?'机位也会缩短画面里的距离。先从侧面确认手臂有没有贴身。':'触球附近手腕和身体之间留有距离，肘部可以自然弯曲。',
@@ -196,7 +196,7 @@ function evaluate(ps,hand){
   const posture=10+33*control+26*upright+17*steady+14*settle
   const points=free ? .77*posture+23*ramp(free.v[0],.04,.63):posture
   const off=outside>.15,tilting=lean2>.24
-  add(support,{points:off||tilting?Math.min(points,74):points,frames:[low?free.i:landing.i,ready.i],freeHand:low?31-w:null,
+  add(support,{lessonKey:low?'low':off?'off':tilting?'tilt':null,points:off||tilting?Math.min(points,74):points,frames:[low?free.i:landing.i,ready.i],freeHand:low?31-w:null,
    measure:low?'随挥时非持拍手接近髋部高度':'躯干离两脚中点的偏移约为躯干长的 '+round(x*100)+'% → '+round(y*100)+'%',
    label:low?'随挥时非持拍手垂得较低':off?'收拍后身体仍偏出支撑范围':tilting?'收拍时上身向一侧倾斜':back>.12?'随挥后重新找回平衡':'随挥落地后上身较稳',
    effect:low?'持拍手已挥过身体，另一只手仍在腰带附近，双手重新回到身前的路程更长。':off?'收拍后躯干投影仍在两脚外侧。若在跑动救球，再看下一步能否接住重心。':tilting?'收拍后的肩部与髋部横向错开，回到准备姿势还需要调整。':'随挥后上身保持在支撑范围附近，为下一步移动留了余地。',

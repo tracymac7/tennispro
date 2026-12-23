@@ -1,10 +1,10 @@
-import {analyse,choose,track,clamp} from './analysis.js?v=24'
+import {analyse,choose,track,clamp} from './analysis.js?v=25'
 import {checkout} from './payments.js?v=22'
-import {render} from './movie.js?v=24'
-import {showReport,clearReport} from './report.js?v=24'
-import {captureEvidence} from './evidence.js?v=24'
-import {baseline,courtLines,racketScore,hasRacket} from './screening.js?v=24'
-import {findForehand,rankContacts,selectStroke,radius,noShot} from './auto.js?v=24'
+import {render,lessonStart,chaptersFor} from './movie.js?v=25'
+import {showReport,clearReport} from './report.js?v=25'
+import {captureEvidence} from './evidence.js?v=25'
+import {baseline,courtLines,racketScore,hasRacket} from './screening.js?v=25'
+import {findForehand,rankContacts,selectStroke,radius,noShot} from './auto.js?v=25'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),file=$('file')
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -253,6 +253,7 @@ function loadClip(f){
    }})
    check();releaseInput()
    const blob=await render({frames,poses,report,hand,demo,stamp},(f,mode)=>announce('正在合成分析视频',52+47*f,mode+' · '+Math.round(f*100)+'%　请让页面保持在前台。'),check)
+   report.lessonStart=lessonStart
    check();await showResult(blob,report,hand,check)
   }finally{for(const a of frames)a.width=0}
  })
@@ -266,11 +267,10 @@ async function showResult(blob,report,hand,check,restored=null){
  const download={href:resultURL,name,label:'下载 '+ext.toUpperCase()+' 视频 · '+(blob.size/1048576).toFixed(1)+' MB'}
  showReport(report,hand,nullAt,demo)
  $('chapters').replaceChildren()
- for(const [j,s] of report.sections.entries()){
+ for(const {time,title} of chaptersFor(report)){
   const b=document.createElement('button'),stamp=document.createElement('span')
-  const time=5+j*7.5
   stamp.textContent='00:'+String(time).padStart(time%1?4:2,'0')
-  b.append(s.title,stamp)
+  b.append(title,stamp)
   b.onclick=()=>{if(!checkout.chapter())return;out.currentTime=time;out.play().catch(()=>{});out.scrollIntoView({block:'center',behavior:'smooth'})}
   $('chapters').append(b)
  }

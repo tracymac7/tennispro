@@ -1,4 +1,5 @@
-import {annotate} from './evidence.js?v=24'
+import {bindLesson} from './lesson.js?v=25'
+import {annotate} from './evidence.js?v=25'
 const $=id=>document.getElementById(id)
 let cleanup=()=>{}
 export function clearReport(){cleanup();cleanup=()=>{}}
@@ -90,10 +91,10 @@ const guide={
 }
 export function showReport(report,hand,stamp,demo){
  const {top,strength,score,valid,sensitivity}=report
- const pics=photosPanel(demo),current=report.version===2
+ const pics=photosPanel(demo),lesson=bindLesson(hand),current=report.version===2
  $('who').textContent=(demo?'示例':report.automatic?'自动识别':'个人分析')+'  /  '+(hand==='right'?'右手':'左手')+'正手  ·  '+(report.automatic?'约 ':'')+stamp.toFixed(2)+' 秒'+(report.model?'  ·  '+report.model:'')
  $('scorecard').hidden=$('summary-lines').hidden=!current
- $('phases-title').textContent=current?'分项得分 · 点选查看原片':'历史报告 · 旧版未评分'
+ $('phases-title').textContent=current?'分项得分 · 点选查看示范和原片':'历史报告 · 旧版未评分'
  if(current){
   $('points').textContent=score
   $('scorecard').style.setProperty('--fill',score+'%')
@@ -120,6 +121,7 @@ export function showReport(report,hand,stamp,demo){
   $('impact').hidden=!s.effect
   $('coach-heading').textContent=!s.rank?'重拍建议':s.rank===1?'下一球继续做':'下一球这样练'
   $('cue').textContent=s.tip
+  lesson.select(s)
   pics.display(report.photos?.[s.n])
   const look=s.freeHand?'注意收拍时另一只手的位置。':guide[s.n]
   $('evidence').textContent=s.rank?s.measure+'。'+look:s.measure
@@ -143,5 +145,5 @@ export function showReport(report,hand,stamp,demo){
   b.append(tag);b.onclick=()=>select(s);list.append(b)
  }
  select(top)
- cleanup=()=>{pics.clear();list.replaceChildren();$('best').onclick=$('next').onclick=null}
+ cleanup=()=>{lesson.dispose();pics.clear();list.replaceChildren();$('best').onclick=$('next').onclick=null}
 }

@@ -1,12 +1,23 @@
 import {Muxer,ArrayBufferTarget} from './engine/mp4-muxer.mjs'
-import {clamp,center,visible,median} from './analysis.js?v=24'
+import {clamp,center,visible,median} from './analysis.js?v=25'
 
-export const duration=41, fps=24
+import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds,orange,blue} from './skeleton.js?v=25'
+
+export const lessonStart=35, summaryStart=lessonStart+lessonSeconds, duration=summaryStart+6, fps=24
+export function chaptersFor(report){
+ const items=report.sections.map((s,j)=>({title:s.title,time:5+j*7.5}))
+ if(report.lessonStart===lessonStart)items.push({title:'发力示范 · '+report.top.title,time:lessonStart})
+ return items
+}
+export function heldFrame(t){
+ return t>=summaryStart||t>=5&&t<lessonStart&&(t-5)%7.5>3.5
+}
 const mint='#63ead1',lime='#d4fb53',dim='#bbccc6',chalk='#f6fbf7',bg='#071f1c'
 const bones=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[24,26],[25,27],[26,28]]
 function painter(canvas,{frames,poses,report,hand,demo,stamp}){
  const c=canvas.getContext('2d',{alpha:false}),w=frames[0].width,h=frames[0].height
  const {length,score,badge,strength,top,valid,sections}=report
+ const lesson=lessonFor(top)
  const gold='#ffbf82',base='#10372e',light='#245144'
  const points=poses.map((p,i)=>{
   const near=poses.slice(Math.max(0,i-3),i+4).filter(Boolean).map(center)
@@ -90,7 +101,7 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
    const start=Math.max(0,Math.ceil(27-stamp*30))
    shot(Math.min(48,start+Math.floor(t*11)),255,585)
    highlights(891)
-  }else if(t>=35){
+  }else if(t>=summaryStart){
    header(t,'这一拍的成绩单')
    scoreTitle(178)
    sections.forEach((s,k)=>{
@@ -104,6 +115,29 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
    box(30,789,660,202,base,20)
    text('下一组练习   /   '+top.title,54,830,27,lime)
    paragraph(top.drill,887,600,30)
+  }else if(t>=lessonStart){
+   const u=(t-lessonStart)/lessonSeconds,i=stepAt(lesson,u)
+   header(t,'发力示范 · '+top.title)
+   text((hand==='right'?'右手':'左手')+'正手   /   教学慢放',32,131,26,dim)
+   for(const [j,label] of lesson.legend.entries()){
+    const x=390+150*j
+    box(x,127,29,8,j?blue:orange,4)
+    text(label,x+40,131,24,chalk,600,109)
+   }
+   c.save()
+   box(30,169,660,440,base,18);c.clip()
+   c.translate(30,169);c.scale(660/900,660/900)
+   drawSwing(c,top.n,hand,u)
+   if(top.n===22)rotationInset(c,u,hand)
+   c.restore()
+   lesson.steps.forEach(({name},j)=>{
+    box(30+j*224,633,212,64,i===j?lime:base,13)
+    text(name,136+j*224,665,29,i===j?bg:chalk,650,193,'center')
+   })
+   paragraph(lesson.steps[i].hint,742,610,29)
+   box(30,831,660,156,base,18)
+   text('下一球   /   '+top.title,54,867,25,lime)
+   paragraph(top.tip,913,600,27)
   }else{
    const j=Math.floor((t-5)/7.5),s=sections[j],u=(t-5)%7.5
    const [a,b]=s.frames,start=Math.max(0,Math.ceil(27-stamp*30),a-6),end=Math.min(48,b+5)
@@ -136,7 +170,7 @@ async function mp4(canvas,draw,progress,check){
    if(failure)throw failure
    const t=k/fps
    // Keep moving portions fluid and encode held annotations at 4 fps.
-   if((t>=35||t>=5&&(t-5)%7.5>3.5)&&k%6&&k!==duration*fps-1)continue
+   if(heldFrame(t)&&k%6&&k!==duration*fps-1)continue
    draw(t)
    const frame=new VideoFrame(canvas,{timestamp:Math.round(t*1e6),duration:Math.round(1e6/fps)})
    try{encoder.encode(frame,{keyFrame:k%48===0})}finally{frame.close()}
