@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
-import { analyse, angle, candidates, choose, track, visible } from '../web/analysis.js'
+import { analyse, angle, choose, track, visible } from '../web/analysis.js'
+import { candidates } from "../web/auto.js"
 import { duration } from '../web/movie.js'
 
 function player(i,scale=1,x=0){
@@ -41,7 +42,7 @@ test('occlusion suppresses knee and balance claims',()=>{
 test('no tracking or still frame does not yield a fabricated diagnosis',()=>{
  assert.throws(()=>analyse(Array(49).fill(null),'right'),/跟踪/)
  assert.throws(()=>analyse(Array(49).fill(player(1)),'right'),/移动很小/)
- assert.deepEqual(candidates([{t:1},{t:2},{t:3}]),[])
+ assert.deepEqual(candidates([{t:1},{t:2},{t:3}],5),[])
 })
 test('checks presence of local model weights and playable sample files',()=>{
  const dir='web/engine/move/',model=JSON.parse(readFileSync(dir+'model.json'))

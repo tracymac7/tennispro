@@ -1,4 +1,4 @@
-import {clamp,center,visible,mid,size,angle} from './analysis.js?v=23'
+import {clamp,center,visible,mid,size,angle} from './analysis.js?v=24'
 
 // Photograph the exact observations that supplied each score.
 export function keyframes(poses,section,stamp){

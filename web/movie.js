@@ -1,5 +1,5 @@
 import {Muxer,ArrayBufferTarget} from './engine/mp4-muxer.mjs'
-import {clamp,center,visible,median} from './analysis.js?v=23'
+import {clamp,center,visible,median} from './analysis.js?v=24'
 
 export const duration=41, fps=24
 const mint='#63ead1',lime='#d4fb53',dim='#bbccc6',chalk='#f6fbf7',bg='#071f1c'

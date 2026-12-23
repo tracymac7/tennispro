@@ -1,4 +1,4 @@
-import {annotate} from './evidence.js?v=23'
+import {annotate} from './evidence.js?v=24'
 const $=id=>document.getElementById(id)
 let cleanup=()=>{}
 export function clearReport(){cleanup();cleanup=()=>{}}
@@ -91,7 +91,7 @@ const guide={
 export function showReport(report,hand,stamp,demo){
  const {top,strength,score,valid,sensitivity}=report
  const pics=photosPanel(demo),current=report.version===2
- $('who').textContent=(demo?'示例':'个人分析')+'  /  '+(hand==='right'?'右手':'左手')+'正手  ·  '+stamp.toFixed(2)+' 秒'+(report.model?'  ·  '+report.model:'')
+ $('who').textContent=(demo?'示例':report.automatic?'自动识别':'个人分析')+'  /  '+(hand==='right'?'右手':'左手')+'正手  ·  '+(report.automatic?'约 ':'')+stamp.toFixed(2)+' 秒'+(report.model?'  ·  '+report.model:'')
  $('scorecard').hidden=$('summary-lines').hidden=!current
  $('phases-title').textContent=current?'分项得分 · 点选查看原片':'历史报告 · 旧版未评分'
  if(current){
@@ -99,7 +99,7 @@ export function showReport(report,hand,stamp,demo){
   $('scorecard').style.setProperty('--fill',score+'%')
   $('coverage').textContent=(valid===4?'本拍得分':'局部评分')+' / 100　·　'+valid+' 项可评'
   $('badge').textContent=report.badge
-  $('stability').textContent=sensitivity?'前后各移一格，得分 '+(sensitivity[0]===sensitivity[1]?score+' 分':sensitivity.join('–')+' 分'):'邻帧可见度有变化，请核对触球点'
+  $('stability').textContent=sensitivity?'邻帧评分 '+(sensitivity[0]===sensitivity[1]?score+' 分':sensitivity.join('–')+' 分'):'相邻画面中部分关节被遮挡，评分仅供参考'
   for(const [id,label,s] of [['best',strength.score>=80?'本拍亮点':'相对强项',strength],['next',top.rank===1?'进阶挑战':top.rank===2?'继续打磨':'优先改进',top]]){
    const b=$(id)
    b.firstElementChild.textContent=label
@@ -108,7 +108,7 @@ export function showReport(report,hand,stamp,demo){
   }
  }
  const basis=report.screen==='court'?'根据场地线和挥拍通过筛查，未确认球拍。':report.screen==='racket'?'检测到球拍和挥拍动作。':''
- $('basis').textContent=basis+(current?'屈伸、髋肩、空间、随挥各占 25%、35%、20%、20%。缺项不计，按其余权重折算。'+(report.depth?'肩髋转动来自单机位模型估算，其他距离和角度来自画面投影。':'角度和距离来自画面投影。'):'')+'仅供本拍复盘，机位、遮挡与选帧会影响读数，无法测出实际力量或判定球员级别。'
+ $('basis').textContent=basis+(current?'屈伸、髋肩、空间、随挥各占 25%、35%、20%、20%。缺项不计，按其余权重折算。'+(report.depth?'肩髋转动来自单机位模型估算，其他距离和角度来自画面投影。':'角度和距离来自画面投影。'):'')+'仅供本拍复盘，机位、遮挡与时间定位会影响读数，无法测出实际力量或判定球员级别。'
  const list=$('breakdown')
  list.replaceChildren()
  function select(s){

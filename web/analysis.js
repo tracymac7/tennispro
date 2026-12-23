@@ -1,4 +1,5 @@
 // Coordinates are in image pixels. Thresholds are coaching prompts, not physiological limits.
+export class InsufficientEvidence extends Error {}
 export const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
 export const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
 export const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2]
@@ -15,7 +16,7 @@ export function angle(a,b,c){
  const m=dist(a,b),n=dist(b,c)
  return Math.round(Math.acos(clamp((m*m+n*n-dist(a,c)**2)/(2*m*n),-1,1))*180/Math.PI)
 }
-// Follow the same athlete outward from the confirmed frame, in both directions.
+// Follow the same athlete outward from the estimated contact, in both directions.
 export function track(frames,point,min){
  const a=Array(frames.length).fill(null)
  for(const dir of [-1,1]){
@@ -28,34 +29,15 @@ export function track(frames,point,min){
  }
  return a
 }
-export function candidates(rows){
- const scored=[]
- for(let i=1;i<rows.length-1;i++){
-  const {p,t}=rows[i],a=rows[i-1].p,b=rows[i+1].p
-  if(!p||!a||!b||dist(center(a),center(b))>size(p)*1.7)continue
-  for(const w of [15,16]){
-   if(![p,a,b].every(r=>visible(r,w)))continue
-   const off=r=>[r[w][0]-center(r)[0],r[w][1]-center(r)[1]]
-   const vel=dist(off(a),off(b))/size(p)
-   const span=visible(p,31-w)?dist(p[w],p[31-w])/size(p):0
-   const level=Math.abs(off(p)[1]/size(p))
-   const score=Math.min(vel,2)+Math.min(span,1.6)*.7-Math.max(0,level-.55)*1.4
-   if(vel>.37)scored.push({t,score})
-  }
- }
- const picks=[]
- for(const item of scored.sort((a,b)=>b.score-a.score))if(picks.length<3&&!picks.some(t=>Math.abs(t-item.t)<1.05)) picks.push(item.t)
- return picks
-}
 // One clip = 49 samples at 30 Hz. All windows are relative to the frame
-// confirmed by the player. Scores are coaching heuristics, not skill ratings.
+// estimated from the swing. Scores are coaching heuristics, not skill ratings.
 const ramp=(x,a,b)=>clamp((x-a)/(b-a),0,1)
 const wrap=a=>((a+540)%360)-180
 const round=Math.round
 const phases=[
  [15,'屈膝与伸展','屈伸节奏',[15,27],['屈膝准备','触球附近'],'拍到髋、膝和脚踝，保留触球前的下沉动作。'],
  [22,'髋肩衔接','转体衔接',[18,27],['引拍末段','转体前挥'],'从斜后方拍，让肩线和腰带都留在画面里。'],
- [27,'挥拍空间','舒展击球',[21,27],['向前挥拍','触球附近'],'选球接近拍面的那一格，从持拍侧拍清手肘与手腕。'],
+ [27,'挥拍空间','舒展击球',[21,27],['向前挥拍','触球附近'],'从持拍侧拍清手肘与手腕，避免身体遮挡挥拍。'],
  [39,'随挥与平衡','落地平衡',[35,44],['随挥落脚','准备回位'],'多留半秒收拍画面，让两脚和上身同时入镜。']
 ]
 function windowRows(ps,ids,lo,hi,fn){
@@ -144,10 +126,10 @@ function rotation(ps){
   tip:delayed?'来球落地前先侧身，前挥时让胸口随腰带一起转向来球。':quiet?'引拍时用非持拍手带肩转身，再让腰带带着胸口转回。':stall?'引拍后别停住胸口，让转身和挥拍连成一个动作。':'保留侧身准备，让转身自然带动手臂向前。'}
 }
 function evaluate(ps,hand){
- if(!ps[27]||ps.filter(Boolean).length<24)throw Error('没有稳定跟踪到球员。请点选画面中自己的躯干，或换一段光线较好、球员更大的视频。')
+ if(!ps[27]||ps.filter(Boolean).length<24)throw new InsufficientEvidence('没有稳定跟踪到球员。')
  const w=hand==='right'?16:15,length=median(ps.filter(Boolean).map(size))
  const hands=windowRows(ps,[w],14,36,p=>[(p[w][0]-center(p)[0])/length,(p[w][1]-center(p)[1])/length])
- if(hands.length<5||hands.filter(q=>dist(q.v,hands[0].v)>.18).length<2)throw Error('持拍手移动很小或被遮挡，请确认持拍手和击球时间，再试一次。')
+ if(hands.length<5||hands.filter(q=>dist(q.v,hands[0].v)>.18).length<2)throw new InsufficientEvidence('持拍手移动很小或被遮挡。')
  const sections=[]
  function add(ids,result,drill,check){
   const [n,title,badge,defaults,labels,retake]=phases[sections.length]
@@ -223,7 +205,7 @@ function evaluate(ps,hand){
  }else add(support)
  const rated=sections.filter(s=>s.score!==null).sort((a,b)=>b.score-a.score)
  const valid=rated.length
- if(valid<2)throw Error('有效环节不足两项，无法评分。请选一段能看清肩髋、持拍手和双脚的正手。')
+ if(valid<2)throw new InsufficientEvidence('有效环节不足两项，无法评分。请选一段能看清肩髋、持拍手和双脚的正手。')
  // The preparation/transfer scores have greater weight than a single
  // contact photograph. Renormalize over visible phases only.
  const weights=[25,35,20,20]

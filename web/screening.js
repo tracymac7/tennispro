@@ -1,4 +1,4 @@
-import {center,dist,size,visible} from './analysis.js?v=23'
+import {center,dist,size,visible,InsufficientEvidence} from './analysis.js?v=24'
 
 // Look for thin painted lines on an otherwise fairly even playing surface.
 // This is supporting evidence only, never sufficient without a moving player.
@@ -82,11 +82,11 @@ export function swingEvidence(poses,hand){
  return swings.length>=2 && xs.at(-2)-xs[1]>.25
 }
 export function validateStroke(poses,hand,scores,lines){
- if(!poses[27]||poses.filter(Boolean).length<24)throw Error('没有持续看清球员。请点选自己的躯干，或换一段全身清晰的视频。')
- if(!swingEvidence(poses,hand))throw Error('这一刻没看清连续的正手挥拍。请确认持拍手，拖到球接近拍面的瞬间，或换一段从侧面拍摄的正手。')
+ if(!poses[27]||poses.filter(Boolean).length<24)throw new InsufficientEvidence('没有持续跟踪到球员。')
+ if(!swingEvidence(poses,hand))throw new InsufficientEvidence('缺少完整的挥拍轨迹。')
  if(hasRacket(scores))return 'racket'
  if(lines>=2)return 'court'
- throw Error('这一段没有足够的网球线索，暂不生成报告。请换一段能看清球拍、场地线和完整正手挥拍的视频。')
+ throw new InsufficientEvidence('没有足够的网球线索。')
 }
 
 // Tight portrait crops often exclude the sideline. Look for a long,
