@@ -1,9 +1,11 @@
-// Coarse-to-fine forehand search. All positions are relative to the moving
+import {variants,isOverhead} from './recognition.js?v=26'
+// Coarse-to-fine stroke search. All positions are relative to the moving
 // torso, in units of torso length. A high action score never affects selection.
-import {analyse,InsufficientEvidence,center,clamp,dist,median,size,track,visible} from './analysis.js?v=25'
-import {swingEvidence,preflight,validateStroke} from './screening.js?v=25'
+import {gradeStroke} from './coaching.js?v=26'
+import {InsufficientEvidence,center,clamp,dist,median,size,track,visible} from './analysis.js?v=26'
+import {swingEvidence,preflight,validateStroke} from './screening.js?v=26'
 
-export const noShot='没有找到完整的正手挥拍，请重新上传视频。'
+export const noShot='没能确认击球类型，请换一段完整的挥拍视频。'
 const before=.501,after=.734
 const side=w=>w===16?'right':'left'
 const cap=x=>clamp(x,0,1)
@@ -48,7 +50,7 @@ export function candidates(rows,duration,block={start:0,end:duration}){
   for(const w of [15,16]){
    const a=neighbors(rows,i,p,w,-1),b=neighbors(rows,i,p,w,1)
    const q=wrist(p,w)??a[0]??b[0]
-   if(!q||a.length+b.length<3||!a.length||!b.length||Math.abs(q.y)>1.12)continue
+   if(!q||a.length+b.length<3||!a.length||!b.length||q.y< -2.18||q.y>1.2)continue
    const travel=(u,v)=>Math.hypot(u.x-v.x,u.y-v.y)
    const speed=Math.max(travel(a[0],b[0]),travel(q,b[0]),travel(a[0],q))
    const range=Math.max(...a.flatMap(u=>b.map(v=>travel(u,v))))
@@ -57,7 +59,8 @@ export function candidates(rows,duration,block={start:0,end:duration}){
    const outward=q.axis*q.x
    const quality=1.3*cap(speed/1.45)+.7*cap(range/1.7)+.65*cap(Math.abs(q.x)/1.22)+
     .65*cap(outward)+.85*cap(rise/.85)+.6*cap((q.span??.7)/1.35)-.52*Math.abs(q.y)
-   peaks.push({t:clamp(t,before,duration-after),hand:side(w),point:center(p),quality})
+   const bonus=q.y< -1.12?2.45:q.span!=null&&q.span<.45 ? .85 : 0
+   peaks.push({t:clamp(t,before,duration-after),hand:side(w),point:center(p),quality:quality+bonus})
   }
  }
  const unique=[]
@@ -83,6 +86,7 @@ function contactQuality(poses,w){
  if(peers.length<2)return null
  const spacing=near.map(r=>r.span).filter(Number.isFinite)
  if(spacing.length>=3&&median(spacing)<.5)return null
+ if(points.slice(17,41).filter(r=>r?.span>.46).length<3&&Math.abs(axis)<.38)return null
  // The guide arm also reaches out during preparation. When the torso opens
  // and the other wrist immediately swings wide, reject that early reach.
  const later=points.slice(32,41).filter(Boolean)
@@ -96,6 +100,9 @@ function contactQuality(poses,w){
  const travel=topTwo(prep.map(r=>Math.hypot(q.x-r.x,q.y-r.y)))
  if(travel<.26&&turn<.19)return null
  if(turn<.09&&up<.32)return null
+ // A descending arm with a low finish may be a cut. In the absence of
+ // clear upward movement, do not grade it as a conventional forehand.
+ if(post.filter(r=>r.y<.05).length<2&&q.y-median(prep.map(r=>r.y))>.34)return null
  const nearby=points.slice(25,30).filter(Boolean)
  const low=Math.max(...points.slice(21,29).filter(Boolean).map(r=>r.y))
  const extension=cap(Math.abs(q.x)/1.36)+cap(q.reach/1.1)
@@ -114,11 +121,19 @@ export function rankContacts(raw,anchor,min,duration,point){
   const start=radius+shift
   const poses=track(raw.slice(start,start+49),point,min)
   if(!poses[27]||poses.filter(Boolean).length<24)continue
+  const overhead=isOverhead(poses)
+  for(const hit of variants(poses,overhead))ranked.push({stamp,start,poses,...hit})
+  if(overhead)continue
   for(const w of [15,16]){
    const quality=contactQuality(poses,w)
    if(quality===null||quality<4.38||!swingEvidence(poses,side(w)))continue
-   ranked.push({stamp,start,quality,hand:side(w),poses})
+   ranked.push({stamp,start,quality,hand:side(w),poses,kind:'forehand'})
   }
+ }
+ // Resolve the guide hand crossing in front during a forehand. A short
+ // crossing that ends at the body cannot outrank a full stroke on the other side.
+ for(const shot of ranked){
+  if(['single','slice'].includes(shot.kind)&&ranked.some(r=>r.kind==='forehand'&&r.hand!==shot.hand&&r.quality>5.15&&Math.abs(shot.stamp-r.stamp)<.32))shot.quality-=3
  }
  return ranked.sort((a,b)=>b.quality-a.quality)
 }
@@ -126,10 +141,19 @@ export function rankContacts(raw,anchor,min,duration,point){
 // A bad frame or an unscorable side must not prevent trying other candidates.
 // Only a tennis context in THIS shot is sufficient, never one in another clip.
 export function selectStroke(ranked,context){
+ const best=ranked[0]
+ if(!best)return null
+ // If two different movements explain this hit about equally well, skip it.
+ const conflict=ranked.some(r=>{
+  if(r.kind===best.kind||Math.abs(r.stamp-best.stamp)>=.36)return false
+  return best.quality-r.quality<.4
+ })
+ if(conflict)return null
  for(const shot of ranked){
+  if(shot.kind!==best.kind||shot.hand!==best.hand||best.quality-shot.quality>.65)continue
   try{
-   const screen=validateStroke(shot.poses,shot.hand,context.scores,context.lines)
-   const report=analyse(shot.poses,shot.hand)
+   const screen=validateStroke(shot.poses,shot.hand,context.scores,context.lines,shot.kind)
+   const report=gradeStroke(shot.poses,shot.hand,shot.kind)
    report.screen=screen
    return {...shot,report}
   }catch(e){
@@ -141,7 +165,7 @@ export function selectStroke(ranked,context){
 
 // Scan just until a verified shot is found. Recheck other time windows on a
 // miss, but propagate decoding, model and cancellation errors unchanged.
-export async function findForehand(duration,read,probe,check){
+export async function findStroke(duration,read,probe,check){
  const cache=new Map(),tried=[]
  for(const block of blocks(duration)){
   const rows=[]

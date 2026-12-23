@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {findForehand,rankContacts,selectStroke,radius,candidates} from '../web/auto.js'
+import {findStroke,rankContacts,selectStroke,radius,candidates} from '../web/auto.js'
 const noop=()=>{}
 const scene={scores:[],lines:3}
 // A torso 100 px tall. Prepare at waist height, extend on the hitting
@@ -37,8 +37,8 @@ for(const hand of ['left','right']){
   assert.ok(Number.isFinite(action.report.score))
  })
 }
-test('reject static, simultaneous two-handed, overhead and missing tennis context',()=>{
- assert.equal(rank(raw('right','paired')).length,0)
+test('recognise coupled wrists and reject static, unconfirmed overhead and missing tennis context',()=>{
+ assert.equal(rank(raw('right','paired'))[0]?.kind,'double')
  assert.equal(rank(raw('right','serve')).length,0)
  assert.equal(rank(Array(73).fill([swing(0)])).length,0)
  assert.equal(selectStroke(rank(raw()),{lines:1,scores:[.31]}),null)
@@ -46,7 +46,7 @@ test('reject static, simultaneous two-handed, overhead and missing tennis contex
 })
 test('fall through a bad candidate and find a stroke after the first 12 seconds',async()=>{
  const seen=[],probed=[]
- const result=await findForehand(18,t=>{
+ const result=await findStroke(18,t=>{
   seen.push(t)
   return swing(t-(t<7?2:15.2))
  },peak=>{
@@ -59,15 +59,15 @@ test('fall through a bad candidate and find a stroke after the first 12 seconds'
 })
 test('stop scanning immediately on success, and keep a usable shot across a block boundary',async()=>{
  const times=[]
- const result=await findForehand(119,t=>{times.push(t);return swing(t-7)},peak=>peak,noop)
+ const result=await findStroke(119,t=>{times.push(t);return swing(t-7)},peak=>peak,noop)
  assert.ok(Math.abs(result.t-7)<.25)
  assert.ok(Math.max(...times)<15)
 })
 test('no motion asks for a new clip, decoding failures and cancellation propagate',async()=>{
- assert.equal(await findForehand(16,()=>null,()=>assert.fail(),noop),null)
- await assert.rejects(findForehand(4,()=>{throw Error('decode')},noop,noop),/decode/)
+ assert.equal(await findStroke(16,()=>null,()=>assert.fail(),noop),null)
+ await assert.rejects(findStroke(4,()=>{throw Error('decode')},noop,noop),/decode/)
  let calls=0
- await assert.rejects(findForehand(10,()=>{calls++},noop,()=>{if(calls>=4)throw Error('cancelled')}),/cancelled/)
+ await assert.rejects(findStroke(10,()=>{calls++},noop,()=>{if(calls>=4)throw Error('cancelled')}),/cancelled/)
  assert.equal(calls,4)
  assert.deepEqual(candidates([],5),[])
 })
@@ -82,5 +82,5 @@ test('upload goes straight to analysis with no selection or retry editor',()=>{
  const html=readFileSync('web/index.html','utf8'),app=readFileSync('web/app.js','utf8')
  assert.doesNotMatch(html+app,/选定一次|重新选帧|指定持拍手|id="(?:edit|seek|make|redo|suggestions)"|screen\('edit'\)/)
  assert.match(html,/重新上传视频/)
- assert.match(app,/await findForehand/)
+ assert.match(app,/await findStroke/)
 })

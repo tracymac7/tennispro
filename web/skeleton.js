@@ -1,3 +1,5 @@
+import {isSlice} from './strokes.js?v=26'
+import {specialLesson} from './training.js?v=26'
 // A synthetic, right-handed teaching rig in metres (+Y up, +Z towards net).
 // Motion is intentionally retimed for reading the sequence, never used for scoring.
 export const lessonSeconds=8, contact=.625
@@ -52,42 +54,137 @@ const hands=path([
 ])
 const shift=path([[0,0,.851,0],[.31,.105,.755,-.051],[.4,.095,.758,-.042],
  [.625,-.018,.895,.035],[.78,-.078,.89,.092],[.9,-.059,.832,.049],[1,0,.851,0]])
-export function poseAt(t){
+// World-space hand targets, racket heading/elevation and free-hand targets.
+// The double hander constrains both wrists to a single rigid handle below.
+const backReady=[.08,1.09,.39,123,49,-.065,1.20,.49]
+const back=path([
+ [0,...backReady],[.18,-.18,1.24,.34,170,62,-.31,1.37,.34],
+ [.32,-.41,1.21,.07,237,47,-.5,1.35,-.06],[.46,-.43,.965,.069,256,-12,-.52,1.06,-.23],
+ [.55,-.415,.92,.26,228,-18,-.57,1.03,-.27],
+ [contact,-.36,1.09,.47,180,2,-.62,1.12,-.28],
+ [.707,.05,1.34,.65,107,29,-.69,1.25,-.23],
+ [.805,.51,1.62,.46,46,38,-.71,1.41,-.075],
+ [.9,.39,1.42,.39,75,58,-.41,1.21,.25],[1,...backReady]
+])
+const double=path([
+ [0,...backReady],[.16,-.18,1.16,.33,177,58],
+ [.33,-.4,1.082,-.065,244,26],[.45,-.39,.94,-.03,248,-14],
+ [.55,-.42,.91,.20,219,-17],[contact,-.38,1.087,.365,180,4],
+ [.703,-.048,1.29,.45,103,25],[.807,.287,1.49,.238,-8,28],
+ [.87,.32,1.47,.24,-19,16],[.933,.18,1.34,.33,69,55],
+ [1,...backReady]
+].map(row=>row.slice(0,6)))
+const cut=path([
+ [0,...backReady],[.2,-.237,1.32,.336,171,62,-.37,1.48,.37],
+ [.335,-.38,1.52,.136,214,47,-.49,1.59,.035],
+ [.48,-.418,1.349,.19,226,31,-.54,1.395,-.168],
+ [.56,-.421,1.17,.298,201,18,-.625,1.30,-.22],
+ [contact,-.39,1.04,.421,180,5,-.63,1.22,-.247],
+ [.70,-.15,.997,.604,141,1,-.668,1.27,-.177],
+ [.786,.18,1.128,.665,96,6,-.694,1.355,-.065],
+ [.88,.36,1.26,.473,69,25,-.419,1.243,.19],[1,...backReady]
+])
+const cutFore=path([
+ [0,...ready],[.18,.35,1.32,.23,43,58,.18,1.39,.45],
+ [.32,.51,1.51,-.22,-49,45,.31,1.31,.61],
+ [.475,.55,1.345,-.08,-62,24,.12,1.29,.59],
+ [.555,.564,1.13,.23,-34,12,-.22,1.27,.52],
+ [contact,.485,1.05,.40,0,4,-.43,1.25,.36],
+ [.707,.32,.99,.59,43,1,-.54,1.33,.245],
+ [.793,.02,1.08,.62,89,10,-.49,1.387,.12],
+ [.90,-.12,1.266,.412,137,40,-.29,1.31,.29],[1,...ready]
+])
+const serveReady=[.16,1.01,.288,126,18,-.025,1.066,.4]
+const serving=path([
+ [0,...serveReady],[.12,.36,.877,-.045,14,-35,.013,1.16,.54],
+ [.24,.42,1.02,-.436,-45,-35,.045,1.83,.496],
+ [.343,.362,1.429,-.464,-25,54,.068,1.963,.40],
+ [.4,.325,1.539,-.435,-10,79,.096,1.939,.35],
+ [.479,.201,1.474,-.372,22,144,.03,1.704,.483],
+ [.53,.19,1.421,-.27,34,239,-.122,1.294,.51],
+ [.575,.225,1.786,-.076,34,332,-.225,1.116,.357],
+ [contact,.31,2.16,.243,43,433,-.183,1.098,.296],
+ [.67,.225,1.797,.596,105,380,-.204,1.086,.261],
+ [.742,-.149,1.115,.567,134,322,-.42,1.134,.185],
+ [.818,-.359,.927,.296,168,325,-.477,1.217,.116],
+ [.92,-.145,1.04,.315,148,363,-.31,1.165,.288],
+ [1,.16,1.01,.288,126,378,-.025,1.066,.4]
+])
+const movements={forehand:hands,slice:cut,foreSlice:cutFore,single:back,double,serve:serving}
+function constrainedGrip(target,axis,anchor){
+ let p=target
+ for(let i=0;i<7;i++){
+  for(const s of [1,-1]){
+   const center=along(anchor(s),axis,s===1?0:-.112)
+   const v=sub(p,center)
+   if(Math.hypot(...v)>.60)p=along(center,unit(v),.60)
+  }
+ }
+ return p
+}
+export function poseAt(t,kind='forehand'){
+ const serve=kind==='serve',two=kind==='double',slice=isSlice(kind)
+ const opposite=kind==='single'||two||kind==='slice'
+ const dir=opposite?-1:1
+ const load=ease(t,0,.32)-ease(t,.39,.66),turn=ease(t,.39,.64)-ease(t,.79,1)
+ const launch=ease(t,.42,.61)-ease(t,.65,.795)
  const pelvis=shift(t)
- const hip=40*ease(t,0,.26)-67*ease(t,.313,.64)+27*ease(t,.79,1)
- const shoulder=73*ease(t,0,.31)-133*ease(t,.392,.795)+60*ease(t,.827,1)
- const turn=ease(t,.39,.64)-ease(t,.79,1)
- const spine=unit([.055*Math.sin(shoulder*rad),1,.18-.08*turn])
+ pelvis[0]*=dir
+ if(slice)pelvis[1]-=.09*turn
+ if(serve){
+  pelvis[1]=.86-.12*load+.144*launch
+  pelvis[2]=.028+.075*turn
+ }
+ const hip=serve?32+21*load-56*turn:dir*(40*ease(t,0,.26)-67*ease(t,.313,.64)+27*ease(t,.79,1))
+ const shoulder=serve?46+32*load-81*turn:dir*((opposite?87:73)*ease(t,0,.31)-
+   (two?139:opposite?92:slice?91:133)*ease(t,.392,.795)+(two?52:opposite?5:slice?18:60)*ease(t,.827,1))
+ const spine=unit(serve?[.19*load-.18*launch,1,.14-.22*load+.21*turn]:[.055*Math.sin(shoulder*rad),1,.18-.08*turn])
  const chest=along(pelvis,spine,.504)
- const head=along(chest,unit([.10,1,.18]),.215)
- const [x,y,z,yaw,pitch,fx,fy,fz]=hands(t)
- const limbs=[1,-1].map(s=>{
-  const hit=s===1
-  const toeAngle=hit?31-56*turn:-12
-  const toe=hit?[.424,0,.017]:[-.361,0,.255]
-  const ankle=add(along(toe,ahead(toeAngle),-.148+(hit ? .02*turn:0)),[0,.081+(hit ? .084*turn:0),0])
-  const leg=limb(along(pelvis,side(hip),s*.147),ankle,ahead(toeAngle),.447,.432)
-  const arm=limb(along(chest,side(shoulder),s*.202),hit?[x,y,z]:[fx,fy,fz],[s*.43,-1,-.48],.316,.289)
-  return {arm,leg,toe}
- })
+ const head=along(chest,unit([.10*dir,1,.18]),.215)
+ const [x,y,z,yaw,pitch,fx,fy,fz]=movements[kind](t)
  const axis=add(mul(side(-yaw),Math.cos(pitch*rad)),mul(up,Math.sin(pitch*rad)))
  const cross=add(mul(side(-yaw),-Math.sin(pitch*rad)),mul(up,Math.cos(pitch*rad)))
+ const tilt=serve?-.37*load+.47*launch:0
+ const anchor=s=>along(chest,unit(add(side(shoulder),[0,tilt,0])),s*.202)
+ const grip=two?constrainedGrip([x,y,z],axis,anchor):[x,y,z]
+ const free=two?along(grip,axis,.112):[fx,fy,fz]
+ const limbs=[1,-1].map(s=>{
+  const hit=s===1,trail=s===dir
+  const footTurn=serve?launch:turn
+  const toeAngle=dir*(trail?31-56*footTurn:-12)
+  const toe=trail?[dir*(serve ? .255:.424),0,.017]:[-dir*(serve ? .166:.361),0,.255]
+  if(serve)toe[1]=.105*(ease(t,.535,.61)-ease(t,.647,.74))
+  const ankle=add(along(toe,ahead(toeAngle),-.148+(trail ? .02*footTurn:0)),[0,.081+(trail ? .084*footTurn:0),0])
+  const leg=limb(along(pelvis,side(hip),s*.147),ankle,ahead(toeAngle),.447,.432)
+  const pole=serve&&hit?[.95,-.55,-.81]:[s*.43,-1,-.48]
+  const arm=limb(anchor(s),hit?grip:free,pole,.316,.289)
+  return {arm,leg,toe}
+ })
  const sweet=along(limbs[0].arm[2],axis,.458)
  return {pelvis,hip,chest,shoulder,head,limbs,axis,cross,sweet}
 }
-// Cache the short trail only. Sample the actual racket and ball at the exact
-// animation time, including every seek and the impact instant.
-const trail=[]
-function trailAt(t){
+const trail=new Map()
+function trailAt(t,kind){
  const i=Math.round(t*500)
- return trail[i]??=poseAt(i/500).sweet
+ if(!trail.has(kind))trail.set(kind,[])
+ return trail.get(kind)[i]??=poseAt(i/500,kind).sweet
 }
-const strike=poseAt(contact).sweet
-export function ballAt(t){
+const strike=Object.fromEntries(Object.keys(movements).map(k=>[k,poseAt(contact,k).sweet]))
+const release=.24
+const releasePoint=t=>along(poseAt(t,'serve').limbs[1].arm[2],up,.048)
+export function ballAt(t,kind='forehand'){
  const d=t-contact
- return add(strike,[d*-.87,d<0?-2.2*d-3*d*d:3.3*d-7*d*d,Math.abs(d)*(d<0?9:12)])
+ if(kind==='serve'){
+  if(t<=release)return releasePoint(t)
+  if(d<=0){
+   const f=(t-release)/(contact-release)
+   return along(add(mul(releasePoint(release),1-f),mul(strike.serve,f)),up,2.14*f*(1-f))
+  }
+  return add(strike.serve,[-1.9*d,-4.4*d-5*d*d,14*d])
+ }
+ const sign=['single','slice','double'].includes(kind)?1:-1
+ return add(strike[kind],[d*.87*sign,d<0?-2.2*d-3*d*d:(isSlice(kind)?1.55:3.3)*d-7*d*d,Math.abs(d)*(d<0?9:12)])
 }
-
 const lessons={
  15:[[0,.31,'屈膝蓄力','来球时屈髋屈膝，先把重心降下来。'],[.4,.55,'蹬地前挥','前挥时腿逐渐伸展，带动身体向前上方走。'],[.65,.88,'回到准备','收拍后膝盖放松，准备下一次移动。']],
  22:[[0,.30,'侧身引拍','非持拍手向前伸，带着肩膀一起侧转。'],[.32,.465,'转髋带肩','看蓝线先转回，橙线紧跟着转向来球。'],[.565,contact,'送拍随挥','胸口继续转动，让手臂顺势向前送拍。']],
@@ -109,6 +206,7 @@ const emphasis={
  tilt:[2,'看肩部回到髋部上方，保持上身稳定。']
 }
 export function lessonFor(s){
+ if(s.kind&&s.kind!=='forehand')return specialLesson(s)
  const steps=lessons[s.n]
  if(!steps)return null
  const [focus=1,tip]=emphasis[s.lessonKey]||[]
@@ -123,14 +221,18 @@ export const orange='#ffab57',blue='#52e2fa',lime='#d6fa59'
 const bone='#e7f5ee',shade='#a5c9be',dark='#092a26'
 const mean=(a,b)=>mul(add(a,b),.5)
 // Orthographic view. Only the court and rig are mirrored, never the legend.
-export function drawSwing(c,n,hand,t,overhead=false){
- const {limbs:[r,l],chest,pelvis,head,axis,cross,sweet,hip,shoulder}=poseAt(t)
- const yaw=(overhead?-28:n===27?22:n===39?12:n===15?45:-12)*rad
+export function drawSwing(c,n,hand,t,overhead=false,kind='forehand'){
+ const serve=kind==='serve',slice=isSlice(kind),pair=n===27&&kind==='double'||n===39&&kind==='single'
+ const backhand=['single','slice','double'].includes(kind)
+ const arms=n===22&&(serve||slice)
+ const view=backhand?-1:1
+ const {limbs:[r,l],chest,pelvis,head,axis,cross,sweet,hip,shoulder}=poseAt(t,kind)
+ const yaw=view*(overhead?-28:serve?33:n===27?22:n===39?12:n===15?45:-12)*rad
  const pitch=(overhead?54:n===22?21:n===15?12:14)*rad
- const scale=overhead?235:240
+ const scale=serve?178:overhead?228:230
  const project=([x,y,z])=>{
   const d=x*Math.sin(yaw)-z*Math.cos(yaw)
-  return [444+scale*(x*Math.cos(yaw)+z*Math.sin(yaw)),312+scale*((.914-y)*Math.cos(pitch)+d*Math.sin(pitch)),d*Math.cos(pitch)+y*Math.sin(pitch)]
+  return [444+scale*(x*Math.cos(yaw)+z*Math.sin(yaw)),(serve?324:312)+scale*(((serve?1.36:.914)-y)*Math.cos(pitch)+d*Math.sin(pitch)),d*Math.cos(pitch)+y*Math.sin(pitch)]
  }
  c.save()
  c.beginPath();c.rect(0,0,900,600);c.clip()
@@ -157,9 +259,9 @@ export function drawSwing(c,n,hand,t,overhead=false){
  rail([-1.31,0,-.65],[-1.31,0,12],5,'#c2ffda47')
  const ground=project([pelvis[0],0,pelvis[2]])
  oval(ground,143,overhead?60:21,'#001c1845')
- if(n===39){
+ if(n===39&&!pair){
   c.setLineDash([8,9]);line(project(chest),ground,3,lime);c.setLineDash([])
-  rail(r.toe,l.toe,4,'#ffab5780')
+  rail(r.toe,l.toe,4,kind==='forehand'?'#ffab5780':blue)
  }
  if(n===15){
   const p=project(pelvis)
@@ -188,17 +290,18 @@ export function drawSwing(c,n,hand,t,overhead=false){
  for(const part of [r,l]){
   const {leg,arm,toe}=part
   const far=part===l
-  const foot=leg[2],shoe=n===39?orange:bone
+  const foot=leg[2],shoe=n===39&&!pair?orange:bone
   const shadow=project(toe)
   oval(shadow,33,overhead?16:8,'#00161280')
   rod(along(foot,up,-.038),along(toe,up,.03),19,shoe)
   rod(foot,along(foot,up,-.038),13,shoe)
   const legColor=far?shade:bone
   chain(leg,legColor,legColor)
-  const armColor=n===27&&!far?orange:n===39&&far?blue:far?shade:bone
+  const armColor=pair?(far?blue:orange):arms?(far===serve?orange:blue):
+   n===27&&!far?orange:n===39&&far&&kind==='forehand'?blue:far?shade:bone
   chain(arm,armColor,armColor)
  }
- const hipColor=n===39?shade:blue,shoulderColor=n===22?orange:bone
+ const hipColor=n===39?shade:blue,shoulderColor=n===22&&!arms?orange:bone
  const mid=mean(chest,pelvis)
  rod(pelvis,mid,15,shade);rod(mid,chest,18,bone)
  for(const s of [1,-1]){
@@ -222,7 +325,7 @@ export function drawSwing(c,n,hand,t,overhead=false){
   let prev=null
   for(let i=0;i<=19;i++){
    const time=t-(19-i)*.008
-   const point=project(i===19?sweet:trailAt(time))
+   const point=project(i===19?sweet:trailAt(time,kind))
    if(prev&&time>.37)line(prev,point,3+i*.27,'rgba(212,251,83,'+(i/26*(1-ease(t,.75,.87)))+')')
    prev=point
   }
@@ -250,11 +353,11 @@ export function drawSwing(c,n,hand,t,overhead=false){
   const knee=project(leg[1])
   dotAt(knee,16,dark);dotAt(knee,12,orange);dotAt(knee,5,'#ffe3bd')
  }
- if(n===39)for(const {toe} of [l,r]){
+ if(n===39&&!pair)for(const {toe} of [l,r]){
   const foot=project(along(toe,up,.03))
   oval(foot,16,9,orange)
  }
- const ball=project(ballAt(t))
+ const ball=project(ballAt(t,kind))
  const flash=1-Math.min(1,Math.abs(t-contact)/.055)
  if(flash){
   c.strokeStyle='rgba(230,255,130,'+flash+')';c.lineWidth=4
@@ -265,10 +368,10 @@ export function drawSwing(c,n,hand,t,overhead=false){
 }
 
 // Top-down inset keeps transverse rotation legible when either axis is foreshortened.
-export function rotationInset(c,t,hand){
- const {shoulder,hip}=poseAt(t)
+export function rotationInset(c,t,hand,kind='forehand'){
+ const {shoulder,hip}=poseAt(t,kind)
  c.save()
- c.translate(hand==='left'?766:134,310)
+ c.translate((hand==='left')!==(['single','double'].includes(kind))?766:134,310)
  c.fillStyle='#082823db'
  c.beginPath();c.arc(0,0,102,0,Math.PI*2);c.fill()
  c.strokeStyle='#77ac99';c.lineWidth=2;c.stroke()

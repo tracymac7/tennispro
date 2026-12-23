@@ -48,6 +48,7 @@ h3{font-weight:650;font-size:1.03rem;margin-bottom:12px}aside small{text-align:c
 .result>*{scroll-margin-top:16px}
 .jump{display:none}
 #who,#focus{text-wrap:balance}
+#stroke-note{font-size:.9rem;color:var(--dim);margin:-6px 0 14px;line-height:1.55}
 #who{font-size:.92rem;color:var(--dim);line-height:1.55;font-weight:550;margin-bottom:18px}
 #phases-title{border-top:1px solid var(--line);padding-top:20px;margin:22px 0 12px;font-size:1.09rem}
 #breakdown{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
@@ -226,3 +227,16 @@ h3{font-weight:650;font-size:1.03rem;margin-bottom:12px}aside small{text-align:c
  .lesson-controls{gap:5px;padding-inline:6px}
  #lesson-hint{margin:10px 12px 13px;font-size:.95rem}
 }
+#examples{color:var(--green);font-weight:650;margin-top:3px}
+#studio{width:min(94%,550px);padding:clamp(12px,3vw,22px)}
+#studio-title{font-size:1.3rem}
+#motions{display:flex;gap:6px}
+#motions button{flex:1;min-height:44px;padding:4px 0;border-radius:11px;background:#eef4ee;color:var(--green);font-weight:650}
+#motions button[aria-pressed=true]{background:var(--ink);color:var(--lime)}
+#studio .studio-tools{display:flex;gap:18px;align-items:center;color:var(--green);font-size:.9rem;border-bottom:1px solid var(--line);margin-bottom:6px}
+.studio-tools button{min-height:41px}
+#studio .lesson-note{font-size:.82rem;margin:8px 0 0;line-height:1.45}
+#studio .row-title button{min-width:50px;min-height:42px}
+#done .heading h1{min-width:0}
+#done .heading .quiet{flex-shrink:0}
+@media(max-width:420px){#done .heading h1{font-size:clamp(1.16rem,5.4vw,1.42rem)}.copy p{font-size:clamp(.86rem,3.87vw,1rem)}}

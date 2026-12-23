@@ -1,4 +1,4 @@
-import {clamp,center,visible,mid,size,angle} from './analysis.js?v=25'
+import {clamp,center,visible,mid,size,angle} from './analysis.js?v=26'
 
 // Photograph the exact observations that supplied each score.
 export function keyframes(poses,section,stamp){
@@ -22,16 +22,24 @@ export function framing(p,section,length,width,height,anchor){
  const norm=([a,b])=>[(a-sx)*500/side,(b-sy)*500/side]
  if(!ok||focus.map(norm).some(([a,b])=>a<0||a>500||b<0||b>500))return frame
  const line=(pts,tone='warm',dashed=false)=>frame.lines.push({points:pts.map(norm),tone,dashed})
- if(n===15||n===27){
+ if(section.mark==='pair'){
+  line([p[15],p[16]])
+  frame.reading='双腕间距约为躯干长的 '+Math.round(Math.hypot(p[15][0]-p[16][0],p[15][1]-p[16][1])*100/length)+'%'
+ }else if(n===15||n===27||section.mark==='toss'||section.mark==='height'){
   const deg=angle(...focus)
   if(!Number.isFinite(deg))return frame
   line(focus)
   frame.degrees=deg
   const name=n===15?(ids[1]===25?'左膝':'右膝'):(ids[1]===13?'左肘':'右肘')
-  frame.reading=name+'约 '+deg+'°'
+  frame.reading=(section.mark==='toss'?'抛球侧肘角':name)+'约 '+deg+'°'
  }else if(n===22){
   line([p[11],p[12]]);line([p[23],p[24]],'cool')
   frame.reading='橙线看肩，蓝线看髋'
+  if(section.kind==='single'){
+   const w=ids.at(-1)
+   line([p[w-4],p[w-2],p[w]])
+   frame.reading='橙线看肩和持拍臂，蓝线看髋'
+  }
  }else{
   const ankles=mid(p[27],p[28]),body=center(p)
   line([p[27],p[28]],'cool')

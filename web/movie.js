@@ -1,7 +1,8 @@
+import {handName,strokeName} from './strokes.js?v=26'
 import {Muxer,ArrayBufferTarget} from './engine/mp4-muxer.mjs'
-import {clamp,center,visible,median} from './analysis.js?v=25'
+import {clamp,center,visible,median} from './analysis.js?v=26'
 
-import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds,orange,blue} from './skeleton.js?v=25'
+import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds,orange,blue} from './skeleton.js?v=26'
 
 export const lessonStart=35, summaryStart=lessonStart+lessonSeconds, duration=summaryStart+6, fps=24
 export function chaptersFor(report){
@@ -17,7 +18,7 @@ const bones=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23
 function painter(canvas,{frames,poses,report,hand,demo,stamp}){
  const c=canvas.getContext('2d',{alpha:false}),w=frames[0].width,h=frames[0].height
  const {length,score,badge,strength,top,valid,sections}=report
- const lesson=lessonFor(top)
+ const kind=report.kind||'forehand',name=strokeName(kind),lesson=lessonFor(top)
  const gold='#ffbf82',base='#10372e',light='#245144'
  const points=poses.map((p,i)=>{
   const near=poses.slice(Math.max(0,i-3),i+4).filter(Boolean).map(center)
@@ -35,14 +36,18 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
   c.fillText(String(str),x,y,width)
  }
  function paragraph(str,y,width=605,size=29){
-  const chars=Array.from(str),num=Math.floor(width/size)
-  for(let i=0;i<chars.length;i+=num)text(chars.slice(i,i+num).join(''),54,y+i/num*(size+11),size,chalk,540,width)
+  const chars=Array.from(str),max=Math.floor(width/size)
+  // Balance both lines so the period never sits on a line of its own.
+  const split=chars.length<=max?chars.length:Math.ceil(chars.length/2)
+  const cut=split+(chars[split]&&'。！，、？'.includes(chars[split])?1:0)
+  text(chars.slice(0,cut).join(''),54,y,size,chalk,540,width)
+  if(cut<chars.length)text(chars.slice(cut).join(''),54,y+size+11,size,chalk,540,width)
  }
  function shot(i,y,height,section,hold){
   const p=poses[i],[x0,y0]=points[i],width=660
   const ratio=width/height
   const cropH=Math.min(h,w/ratio,length*4.56),cropW=cropH*ratio
-  const sx=clamp(x0-cropW/2,0,w-cropW),sy=clamp(y0+length*.37-cropH/2,0,h-cropH)
+  const sx=clamp(x0-cropW/2,0,w-cropW),sy=clamp(y0+length*(kind==='serve'&&i<=30?-.28:.37)-cropH/2,0,h-cropH)
   c.save()
   box(30,y,width,height,base,22);c.clip()
   c.drawImage(frames[i],sx,sy,cropW,cropH,30,y,width,height)
@@ -55,7 +60,9 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
     c.strokeStyle='#0616118c';c.lineWidth=8;c.stroke()
     c.strokeStyle=color;c.lineWidth=4;c.stroke()
    }
-   if(section.n===39&&visible(p,...ids)){
+   if(section.mark==='pair'&&visible(p,15,16)){
+    mark(p[15],p[16],gold)
+   }else if(section.n===39&&visible(p,...ids)){
     const ankles=[(p[27][0]+p[28][0])/2,(p[27][1]+p[28][1])/2]
     mark(p[27],p[28],mint)
     mark(center(p),[center(p)[0],ankles[1]],gold)
@@ -80,7 +87,7 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
   text(label,690,45,26,dim,520,370,'right')
   box(30,82,660,4,light);box(30,82,660*t/duration,4,lime)
   text('单拍训练参考 · '+valid+' 项可评 · 角度和距离受拍摄方向影响',30,1020,21,dim,460)
-  text(demo?'Maria Sharapova on Amelia Island · Jack Kennard · CC BY 2.0 · 节选标注':'tennis.mistankite.com    /    '+(hand==='right'?'右手':'左手')+'正手',30,1051,demo?17:21,dim,500)
+  text(demo?'Maria Sharapova on Amelia Island · Jack Kennard · CC BY 2.0 · 节选标注':'tennis.mistankite.com    /    '+handName(hand,kind),30,1051,demo?17:21,dim,500)
  }
  function highlights(y){
   text(strength.score>=80?'本拍亮点':'相对强项',32,y,25,mint)
@@ -91,12 +98,12 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
  function scoreTitle(y){
   text(score,28,y,111,lime,800,174)
   text('/ 100',184,y+18,31,dim,560)
-  text(valid===4?'正手动作评分':'正手局部评分',311,y-26,25,mint)
+  text(name+(valid===4?'动作评分':'局部评分'),311,y-26,25,mint)
   text(badge,310,y+22,38,chalk,680,375)
  }
  return t=>{
   if(t<5){
-   header(t,demo?'示例复盘':'我的正手')
+   header(t,demo?'示例复盘':'我的'+name)
    scoreTitle(167)
    const start=Math.max(0,Math.ceil(27-stamp*30))
    shot(Math.min(48,start+Math.floor(t*11)),255,585)
@@ -118,7 +125,7 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
   }else if(t>=lessonStart){
    const u=(t-lessonStart)/lessonSeconds,i=stepAt(lesson,u)
    header(t,'发力示范 · '+top.title)
-   text((hand==='right'?'右手':'左手')+'正手   /   教学慢放',32,131,26,dim)
+   text(handName(hand,kind)+'   /   慢放',32,131,26,dim,600,328)
    for(const [j,label] of lesson.legend.entries()){
     const x=390+150*j
     box(x,127,29,8,j?blue:orange,4)
@@ -127,8 +134,8 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
    c.save()
    box(30,169,660,440,base,18);c.clip()
    c.translate(30,169);c.scale(660/900,660/900)
-   drawSwing(c,top.n,hand,u)
-   if(top.n===22)rotationInset(c,u,hand)
+   drawSwing(c,top.n,hand,u,false,kind)
+   if(top.n===22&&!top.mark)rotationInset(c,u,hand,kind)
    c.restore()
    lesson.steps.forEach(({name},j)=>{
     box(30+j*224,633,212,64,i===j?lime:base,13)

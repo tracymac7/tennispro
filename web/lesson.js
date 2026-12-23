@@ -1,19 +1,20 @@
-import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds} from './skeleton.js?v=25'
+import {handName,strokeName,isSlice} from './strokes.js?v=26'
+import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds} from './skeleton.js?v=26'
 
 const $=id=>document.getElementById(id)
-export function bindLesson(hand){
+export function bindLesson(hand,kind){
  const root=$('lesson'),canvas=$('lesson-stage'),ctx=canvas.getContext('2d')
  const play=$('lesson-play'),bar=$('lesson-time'),speed=$('lesson-speed'),angle=$('lesson-angle')
  const buttons=Array.from($('lesson-steps').children)
- const side=hand==='left'?'左手正手':'右手正手'
+ const side=handName(hand,kind)
  let lesson,n,t=0,rate=1,high=false,active=-1,frame=0,previous=0
  let disposed=false
  let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches
  let visible=!window.IntersectionObserver
  bar.max=String(lessonSeconds)
  function paint(){
-  drawSwing(ctx,n,hand,t,high)
-  if(n===22)rotationInset(ctx,t,hand)
+  drawSwing(ctx,n,hand,t,high,kind)
+  if(n===22&&!lesson.noInset)rotationInset(ctx,t,hand,kind)
   const i=stepAt(lesson,t)
   if(active!==i){
    active=i
@@ -34,7 +35,7 @@ export function bindLesson(hand){
   cancelAnimationFrame(frame)
   previous=0
   play.textContent=playing?'暂停':'播放'
-  if(!disposed&&playing&&lesson&&visible&&!document.hidden&&!document.querySelector('dialog[open]'))frame=requestAnimationFrame(tick)
+  if(!disposed&&playing&&lesson&&visible&&!document.hidden&&(!document.querySelector('dialog[open]')||root.closest('dialog[open]')))frame=requestAnimationFrame(tick)
  }
  const view=window.IntersectionObserver?new IntersectionObserver(([entry])=>{
   visible=entry.isIntersecting
@@ -82,5 +83,35 @@ export function bindLesson(hand){
    buttons.forEach(b=>{b.onclick=null})
    root.hidden=true
   }
+ }
+}
+
+// The library borrows the player while the home page is visible. Previewing a
+// technique never selects the type of a subsequent upload.
+export function setupStudio(){
+ const dialog=$('studio'),root=$('lesson'),home=root.parentElement
+ const hand=$('studio-hand'),side=$('slice-side'),choices=Array.from($('motions').children)
+ let player,kind='forehand',left=false
+ function display(next){
+  player?.dispose()
+  kind=next
+  for(const b of choices)b.setAttribute('aria-pressed',String(b.dataset.motion===(isSlice(kind)?'slice':kind)))
+  side.hidden=!isSlice(kind)
+  side.textContent=kind==='slice'?'看正手切削':'看反手切削'
+  hand.textContent=left?'换右手':'换左手'
+  player=bindLesson(left?'left':'right',kind)
+  player.select({kind,n:kind==='serve'?22:kind==='forehand'?22:kind==='single'?39:27,rank:1,title:strokeName(kind)})
+ }
+ for(const b of choices)b.onclick=()=>display(b.dataset.motion)
+ hand.onclick=()=>{left=!left;display(kind)}
+ side.onclick=()=>display(kind==='slice'?'foreSlice':'slice')
+ $('examples').onclick=()=>{
+  dialog.append(root)
+  dialog.showModal()
+  display(kind)
+ }
+ dialog.onclose=()=>{
+  player?.dispose();player=null
+  home.prepend(root)
  }
 }

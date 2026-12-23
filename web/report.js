@@ -1,5 +1,6 @@
-import {bindLesson} from './lesson.js?v=25'
-import {annotate} from './evidence.js?v=25'
+import {strokes,strokeName,handName,isSlice} from './strokes.js?v=26'
+import {bindLesson} from './lesson.js?v=26'
+import {annotate} from './evidence.js?v=26'
 const $=id=>document.getElementById(id)
 let cleanup=()=>{}
 export function clearReport(){cleanup();cleanup=()=>{}}
@@ -91,8 +92,10 @@ const guide={
 }
 export function showReport(report,hand,stamp,demo){
  const {top,strength,score,valid,sensitivity}=report
- const pics=photosPanel(demo),lesson=bindLesson(hand),current=report.version===2
- $('who').textContent=(demo?'示例':report.automatic?'自动识别':'个人分析')+'  /  '+(hand==='right'?'右手':'左手')+'正手  ·  '+(report.automatic?'约 ':'')+stamp.toFixed(2)+' 秒'+(report.model?'  ·  '+report.model:'')
+ const kind=report.kind||'forehand'
+ const pics=photosPanel(demo),lesson=bindLesson(hand,kind),current=report.version===2
+ $('result-heading').textContent=strokeName(kind)+'动作报告'
+ $('who').textContent=(demo?'示例':report.automatic?'自动识别':'个人分析')+'  /  '+handName(hand,kind)+'  ·  '+(report.automatic?'约 ':'')+stamp.toFixed(2)+' 秒'+(report.model?'  ·  '+report.model:'')
  $('scorecard').hidden=$('summary-lines').hidden=!current
  $('phases-title').textContent=current?'分项得分 · 点选查看示范和原片':'历史报告 · 旧版未评分'
  if(current){
@@ -109,7 +112,13 @@ export function showReport(report,hand,stamp,demo){
   }
  }
  const basis=report.screen==='court'?'根据场地线和挥拍通过筛查，未确认球拍。':report.screen==='racket'?'检测到球拍和挥拍动作。':''
- $('basis').textContent=basis+(current?'屈伸、髋肩、空间、随挥各占 25%、35%、20%、20%。缺项不计，按其余权重折算。'+(report.depth?'肩髋转动来自单机位模型估算，其他距离和角度来自画面投影。':'角度和距离来自画面投影。'):'')+'仅供本拍复盘，机位、遮挡与时间定位会影响读数，无法测出实际力量或判定球员级别。'
+ const weights=report.sections.map((s,i)=>s.title+' '+(s.weight??strokes[kind].weights[i])+'%').join('、')
+ const why=report.automatic?strokes[kind].why:''
+ const trace=report.racketMotion==='down'?'多帧拍框位置呈下降趋势。':report.racketMotion==='up'?'多帧拍框位置呈上升趋势。':''
+ const limit=isSlice(kind)?'切削为轨迹推测，无法确认下旋或拍面角度。':kind==='serve'?'抛球配合依据手臂动作估计，无法判断球的准确落点。':''
+ $('stroke-note').hidden=!report.automatic
+ $('stroke-note').textContent=why+trace+limit
+ $('basis').textContent=(trace?'':basis)+(current?weights+'。缺项不计，按其余权重折算。'+(report.depth?'肩髋转动来自单机位模型估算，其他距离和角度来自画面投影。':'角度和距离来自画面投影。'):'')+'仅供本拍复盘，机位、遮挡与时间定位会影响读数，无法测出实际力量或判定球员级别。'
  const list=$('breakdown')
  list.replaceChildren()
  function select(s){
@@ -123,7 +132,8 @@ export function showReport(report,hand,stamp,demo){
   $('cue').textContent=s.tip
   lesson.select(s)
   pics.display(report.photos?.[s.n])
-  const look=s.freeHand?'注意收拍时另一只手的位置。':guide[s.n]
+  const look=({pair:'对照两帧中的双腕位置和间距。',toss:'看抛球手从上举到回收的变化。',height:'对照手腕相对肩膀的高度。'})[s.mark]||
+   (s.freeHand?'注意收拍时另一只手的位置。':s.n===27&&kind!=='forehand'?'橙线连接持拍侧的肩、肘和手腕。':guide[s.n])
   $('evidence').textContent=s.rank?s.measure+'。'+look:s.measure
   $('practice').hidden=!s.rank
   $('drill').textContent=s.drill||''

@@ -1,10 +1,12 @@
-import {analyse,choose,track,clamp} from './analysis.js?v=25'
-import {checkout} from './payments.js?v=22'
-import {render,lessonStart,chaptersFor} from './movie.js?v=25'
-import {showReport,clearReport} from './report.js?v=25'
-import {captureEvidence} from './evidence.js?v=25'
-import {baseline,courtLines,racketScore,hasRacket} from './screening.js?v=25'
-import {findForehand,rankContacts,selectStroke,radius,noShot} from './auto.js?v=25'
+import {analyse,choose,track,clamp} from './analysis.js?v=26'
+import {setupStudio} from './lesson.js?v=26'
+import {handName,isSlice} from './strokes.js?v=26'
+import {checkout} from './payments.js?v=26'
+import {render,lessonStart,chaptersFor} from './movie.js?v=26'
+import {showReport,clearReport} from './report.js?v=26'
+import {captureEvidence} from './evidence.js?v=26'
+import {baseline,courtLines,racketScore,hasRacket,racketLocation,racketMotion} from './screening.js?v=26'
+import {findStroke,rankContacts,selectStroke,radius,noShot} from './auto.js?v=26'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),file=$('file')
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -177,6 +179,21 @@ async function inspect(peak,detector,check,signal,progress){
    }
    shot=selectStroke(ranked,context)
    if(!shot)return null
+   if(detector&&(isSlice(shot.kind)||shot.kind==='single'||shot.kind==='forehand')){
+    const samples=[]
+    for(const i of [12,17,21,27,31,35]){
+     check()
+     if(!shot.poses[i])continue
+     let point
+     try{point=racketLocation(detector.detect(frames[shot.start+i]).detections,shot.poses[i],shot.hand)}
+     catch{break}
+     if(point)samples.push({...point,i})
+     await sleep(1)
+    }
+    const motion=racketMotion(samples)
+    if(isSlice(shot.kind)&&motion==='up'||!isSlice(shot.kind)&&motion==='down')return null
+    if(motion)shot.report.racketMotion=motion
+   }
    shot.report.automatic=true
   }
   shot.report.model=model.single?'MoveNet · 二维投影':'MediaPipe · 姿态估计'
@@ -194,12 +211,12 @@ async function locate(check,signal){
  const detector=await racketModel();check()
  const {c,read}=thumb(640),duration=v.duration
  try{
-  return await findForehand(duration,async (t,block)=>{
+  return await findStroke(duration,async (t,block)=>{
    await seek(t,signal);check();read()
    const pose=choose(await infer(c),null,c.height*.044)
    check()
    const portion=(block.start+.6*clamp(t-block.start,0,block.end-block.start))/duration
-   announce('正在寻找正手挥拍',8+41*portion,'已检查 '+t.toFixed(1)+' / '+duration.toFixed(1)+' 秒 · 请保持页面打开')
+   announce('正在识别击球类型',8+41*portion,'已检查 '+t.toFixed(1)+' / '+duration.toFixed(1)+' 秒 · 请保持页面打开')
    if(Math.round(t*10)%3===0)await sleep(1)
    return pose
   },async (peak,index,count,block)=>{
@@ -215,7 +232,7 @@ function retryUpload(){
  releaseInput();screen('retry');$('retry-title').focus()
 }
 function loadClip(f){
- if(f&&f.size>500*1024**2){reset();notice(Error('文件超过 500 MB，请先裁剪出一次清晰的正手。'));return}
+ if(f&&f.size>500*1024**2){reset();notice(Error('文件超过 500 MB，请先裁剪出一次完整的击球。'));return}
  demo=!f
  const demoFile='assets/demo'
  task(async(check,signal)=>{
@@ -247,7 +264,7 @@ function loadClip(f){
   nullAt=stamp
   try{
    check()
-   announce('正在生成动作报告',50,(hand==='right'?'右手':'左手')+'正手 · 原片约 '+stamp.toFixed(2)+' 秒')
+   announce('正在生成动作报告',50,handName(hand,report.kind)+' · 原片约 '+stamp.toFixed(2)+' 秒')
    report.photos=await captureEvidence({frames,poses,report,stamp,check,sourceAt:async t=>{
     check();await seek(t,signal);check();return v
    }})
@@ -283,6 +300,7 @@ async function showResult(blob,report,hand,check,restored=null){
  // The full replay stays paused until the viewer chooses to use the first watch.
 
 }
+setupStudio()
 $('retry-title').textContent=noShot
 for(const b of document.querySelectorAll('.reset'))b.onclick=reset
 $('pick').onclick=$('upload-again').onclick=()=>{file.value='';file.click()}

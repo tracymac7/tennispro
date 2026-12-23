@@ -1,4 +1,4 @@
-import {center,dist,size,visible,InsufficientEvidence} from './analysis.js?v=25'
+import {center,dist,size,visible,InsufficientEvidence} from './analysis.js?v=26'
 
 // Look for thin painted lines on an otherwise fairly even playing surface.
 // This is supporting evidence only, never sufficient without a moving player.
@@ -81,9 +81,9 @@ export function swingEvidence(poses,hand){
  const xs=points.map(p=>p.x).sort((a,b)=>a-b)
  return swings.length>=2 && xs.at(-2)-xs[1]>.25
 }
-export function validateStroke(poses,hand,scores,lines){
+export function validateStroke(poses,hand,scores,lines,kind='forehand'){
  if(!poses[27]||poses.filter(Boolean).length<24)throw new InsufficientEvidence('没有持续跟踪到球员。')
- if(!swingEvidence(poses,hand))throw new InsufficientEvidence('缺少完整的挥拍轨迹。')
+ if(kind==='forehand'&&!swingEvidence(poses,hand))throw new InsufficientEvidence('缺少完整的挥拍轨迹。')
  if(hasRacket(scores))return 'racket'
  if(lines>=2)return 'court'
  throw new InsufficientEvidence('没有足够的网球线索。')
@@ -118,4 +118,31 @@ export function baseline({data,width:w,height:h},footY){
   }
  }
  return false
+}
+
+// Follow the centre of the detected racket box, relative to the same player.
+// Sparse detections can corroborate a descent or contradict a slice, but
+// cannot determine spin or the angle of the strings.
+export function racketLocation(detections,p,hand){
+ const w=hand==='right'?16:15
+ if(!visible(p,w,11,12,23,24))return null
+ const s=size(p),origin=center(p)
+ let best=null
+ for(const hit of detections){
+  const b=hit.boundingBox,score=hit.categories?.find(c=>c.categoryName==='tennis racket')?.score
+  if(!(score>=.32)||!b||Math.max(b.width,b.height)>3*s)continue
+  const pt=[b.originX+b.width/2,b.originY+b.height/2]
+  const near=dist(pt,p[w])/s
+  if(near>1.42||near<.06||dist(origin,pt)>3.2*s)continue
+  if(visible(p,31-w)&&dist(pt,p[31-w])/s+.24<near)continue
+  if(!best||best.score<score)best={x:(pt[0]-origin[0])/s,y:(pt[1]-origin[1])/s,score}
+ }
+ return best
+}
+export function racketMotion(samples){
+ const before=samples.filter(x=>x.i<=22),after=samples.filter(x=>x.i>=27)
+ if(before.length<2||after.length<2)return null
+ const mean=arr=>arr.reduce((sum,o)=>sum+o.y,0)/arr.length
+ const change=mean(after)-mean(before)
+ return change>.32?'down':change<-.38?'up':null
 }

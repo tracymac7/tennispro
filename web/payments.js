@@ -1,3 +1,4 @@
+import {strokeName} from './strokes.js?v=26'
 // Only the opaque review ID goes over the wire. Video and pose data stay on the device.
 const $ = id=>document.getElementById(id)
 const out=$('output'), modal=$('checkout'), link=$('pay-link'), action=$('pay-action'), check=$('pay-check')
@@ -95,7 +96,7 @@ async function historyList(){
     if(Date.now()-item.created>7*86400000){await local('delete',item.review).catch(()=>{});continue}
     const row=document.createElement('div'),open=document.createElement('button'),remove=document.createElement('button')
     open.textContent=new Date(item.created).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+
-      ' · '+item.report.top.title+(item.unlocked?' · 查看视频':' · 查看进度')
+      ' · '+(item.report.kind?strokeName(item.report.kind)+' · ':'')+item.report.top.title+(item.unlocked?' · 查看视频':' · 查看进度')
     open.onclick=()=>restore(item)
     remove.textContent='移除'
     remove.onclick=async()=>{

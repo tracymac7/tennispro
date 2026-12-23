@@ -40,7 +40,7 @@ const phases=[
  [27,'挥拍空间','舒展击球',[21,27],['向前挥拍','触球附近'],'从持拍侧拍清手肘与手腕，避免身体遮挡挥拍。'],
  [39,'随挥与平衡','落地平衡',[35,44],['随挥落脚','准备回位'],'多留半秒收拍画面，让两脚和上身同时入镜。']
 ]
-function windowRows(ps,ids,lo,hi,fn){
+export function windowRows(ps,ids,lo,hi,fn){
  const rows=[]
  for(let i=lo;i<=hi;i++){
   if(!visible(ps[i],...ids))continue
@@ -51,14 +51,14 @@ function windowRows(ps,ids,lo,hi,fn){
 }
 // Return a real frame near the multivariate median. For shoulder/hip motion,
 // take circular differences before computing the median (±180° wrap).
-function typical(rows,min=3){
+export function typical(rows,min=3){
  if(rows.length<min)return null
  const m=rows[0].v.map((_,k)=>median(rows.map(row=>row.v[k])))
  const center=(rows[0].i+rows.at(-1).i)/2
  const cost=row=>row.v.reduce((s,x,k)=>s+Math.abs(x-m[k]),0)
  return [...rows].sort((a,b)=>cost(a)-cost(b)||Math.abs(a.i-center)-Math.abs(b.i-center))[0]
 }
-function loadLeg(ps,j){
+export function loadLeg(ps,j){
  const ids=[j-2,j,j+2]
  const rows=windowRows(ps,ids,9,30,p=>[angle(...ids.map(k=>p[k]))]).filter(({v})=>v[0]>=75)
  const before=rows.filter(r=>r.i<=21),end=typical(rows.filter(r=>r.i>=25&&r.i<=29))
@@ -81,7 +81,7 @@ function loadLeg(ps,j){
  const points=12+19*flex+23*drive+18*link+22*sync+6*ramp(b,124,170)
  return {ids,start,end,a,b,d,late,points}
 }
-function rotation(ps){
+export function rotation(ps){
  const ids=[11,12,23,24]
  const hasDepth=p=>ids.every(k=>[p[k][3],p[k][5]].every(Number.isFinite))
  const depth=ps.slice(12,36).filter(p=>visible(p,...ids)&&hasDepth(p)).length>=18
@@ -203,30 +203,32 @@ function evaluate(ps,hand){
    tip:low?'收拍时让另一只手迎向拍颈，接着把拍子带回身前。':off||tilting?'收拍后用一小步接住重心，保持上身稳定再回中。':'延续这次落脚节奏，收拍后让双手回到身前。'},
    '打 6 个交替落点的慢球，每次收拍后接一步回位。','看落脚后是否能直接迈向下一球。')
  }else add(support)
+ return summarize(sections,length,!!turn?.depth,[25,35,20,20],'forehand')
+}
+export function summarize(sections,length,depth,weights,kind){
  const rated=sections.filter(s=>s.score!==null).sort((a,b)=>b.score-a.score)
  const valid=rated.length
- if(valid<2)throw new InsufficientEvidence('有效环节不足两项，无法评分。请选一段能看清肩髋、持拍手和双脚的正手。')
+ if(valid<2)throw new InsufficientEvidence('有效环节不足两项，无法评分。请选一段能看清肩髋、持拍手和双脚的击球。')
  // The preparation/transfer scores have greater weight than a single
  // contact photograph. Renormalize over visible phases only.
- const weights=[25,35,20,20]
  sections.forEach((s,i)=>{s.weight=weights[i]})
  const score=round(rated.reduce((sum,s)=>sum+s.score*s.weight,0)/rated.reduce((sum,s)=>sum+s.weight,0))
  const strength=rated[0],top=rated.at(-1)
  const highlight=strength.rank===1?strength.issue:strength.title+' · '+strength.score+' 分'
  const badge=strength.score>=80?strength.badge+'出色':strength.score>=65?strength.badge+'初见成效':'先打好动作基础'
- return {version:2,score,valid,badge,highlight,strength,top,sections,length,depth:!!turn?.depth}
+ return {version:2,score,valid,badge,highlight,strength,top,sections,length,depth,kind}
 }
 
 // Re-use the measured track for sensitivity checks, never duplicate edge
 // poses. Only compare estimates using exactly the same visible dimensions.
-export function analyse(ps,hand){
- const result=evaluate(ps,hand)
+export function analyse(ps,hand,evaluator=evaluate){
+ const result=evaluator(ps,hand)
  const scores=[result.score]
  for(const by of [-1,1]){
   const shifted=ps.map((_,i)=>ps[i+by]??null)
   if(!shifted[27])continue
   try{
-   const next=evaluate(shifted,hand)
+   const next=evaluator(shifted,hand)
    if(next.sections.every((s,i)=>!!s.rank===!!result.sections[i].rank))scores.push(next.score)
   }catch{ /* An adjacent frame can legitimately be unavailable. */ }
  }
