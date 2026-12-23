@@ -1,4 +1,4 @@
-import {center,dist,size,visible} from './analysis.js?v=21'
+import {center,dist,size,visible} from './analysis.js?v=23'
 
 // Look for thin painted lines on an otherwise fairly even playing surface.
 // This is supporting evidence only, never sufficient without a moving player.
@@ -87,4 +87,35 @@ export function validateStroke(poses,hand,scores,lines){
  if(hasRacket(scores))return 'racket'
  if(lines>=2)return 'court'
  throw Error('这一段没有足够的网球线索，暂不生成报告。请换一段能看清球拍、场地线和完整正手挥拍的视频。')
+}
+
+// Tight portrait crops often exclude the sideline. Look for a long,
+// narrow painted stripe on blue/green playing surface near the feet.
+// This weaker cue needs repeated observations AND a separate swing check.
+export function baseline({data,width:w,height:h},footY){
+ if(h<=w||!Number.isFinite(footY))return false
+ const stride=4*w,gap=Math.max(5,Math.round(w*.023)),bins=new Map()
+ const from=Math.max(gap,Math.floor(h*Math.max(.4,footY-.17)))
+ const to=Math.min(h-gap,Math.round(h*Math.min(.92,footY+.17)))
+ const lum=k=>(data[k]+2*data[k+1]+data[k+2])*.25
+ const court=k=>data[k+1]-data[k]>9&&data[k+1]-data[k+2]>9||
+  data[k+2]-data[k]>22&&data[k+2]-data[k+1]>7
+ for(let x=0;x<w;x+=3){
+  for(let y=from;y<to;y++){
+   const k=y*stride+4*x,a=k-gap*stride,b=k+gap*stride
+   if(lum(k)<165||lum(k)-Math.max(lum(a),lum(b))<24||!court(a)||!court(b))continue
+   const rgb=[data[k],data[k+1],data[k+2]]
+   if(Math.max(...rgb)-Math.min(...rgb)>46)continue
+   for(let m=-10;m<=10;m++){
+    const key=m*4096+Math.round((y-x*m/32)/4)
+    const bin=bins.get(key)
+    if(!bin)bins.set(key,{first:x,last:x,count:1})
+    else if(x!==bin.last){
+     bin.last=x
+     if(++bin.count*3>=w*.38&&x-bin.first>=w*.6)return true
+    }
+   }
+  }
+ }
+ return false
 }

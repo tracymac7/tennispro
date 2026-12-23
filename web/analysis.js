@@ -1,4 +1,3 @@
-import {referenceFor} from './players.js?v=21'
 // Coordinates are in image pixels. Thresholds are coaching prompts, not physiological limits.
 export const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
 export const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
@@ -48,90 +47,207 @@ export function candidates(rows){
  for(const item of scored.sort((a,b)=>b.score-a.score))if(picks.length<3&&!picks.some(t=>Math.abs(t-item.t)<1.05)) picks.push(item.t)
  return picks
 }
-// Pick the observed frame closest to the local median, rather than putting
-// measurements from one pose on a photograph of another. Keep the time on ties.
-export function representative(ps,n,ids){
- const metrics=p=>{
-  if(ids.length===3)return [angle(...ids.map(j=>p[j]))]
-  if(ids.length===4)return [Math.abs(p[11][0]-p[12][0]),Math.abs(p[23][0]-p[24][0])]
-  return [center(p)[0]-mid(p[27],p[28])[0]]
+// One clip = 49 samples at 30 Hz. All windows are relative to the frame
+// confirmed by the player. Scores are coaching heuristics, not skill ratings.
+const ramp=(x,a,b)=>clamp((x-a)/(b-a),0,1)
+const wrap=a=>((a+540)%360)-180
+const round=Math.round
+const phases=[
+ [15,'屈膝与伸展','屈伸节奏',[15,27],['屈膝准备','触球附近'],'拍到髋、膝和脚踝，保留触球前的下沉动作。'],
+ [22,'髋肩衔接','转体衔接',[18,27],['引拍末段','转体前挥'],'从斜后方拍，让肩线和腰带都留在画面里。'],
+ [27,'挥拍空间','舒展击球',[21,27],['向前挥拍','触球附近'],'选球接近拍面的那一格，从持拍侧拍清手肘与手腕。'],
+ [39,'随挥与平衡','落地平衡',[35,44],['随挥落脚','准备回位'],'多留半秒收拍画面，让两脚和上身同时入镜。']
+]
+function windowRows(ps,ids,lo,hi,fn){
+ const rows=[]
+ for(let i=lo;i<=hi;i++){
+  if(!visible(ps[i],...ids))continue
+  const v=fn(ps[i])
+  if(v.every(Number.isFinite))rows.push({i,v})
  }
- const rows=[n,n-1,n+1].filter(i=>visible(ps[i],...ids)).map(i=>({i,v:metrics(ps[i])}))
-  .filter(row=>row.v.every(Number.isFinite))
- if(!rows.length)return null
- const med=rows[0].v.map((_,k)=>median(rows.map(row=>row.v[k])))
- const error=row=>row.v.reduce((sum,x,k)=>sum+Math.abs(x-med[k]),0)
- return rows.sort((a,b)=>error(a)-error(b))[0]
+ return rows
 }
-function joint(ps,n,j){
- return representative(ps,n,[j-2,j,j+2])?.v[0]??null
+// Return a real frame near the multivariate median. For shoulder/hip motion,
+// take circular differences before computing the median (±180° wrap).
+function typical(rows,min=3){
+ if(rows.length<min)return null
+ const m=rows[0].v.map((_,k)=>median(rows.map(row=>row.v[k])))
+ const center=(rows[0].i+rows.at(-1).i)/2
+ const cost=row=>row.v.reduce((s,x,k)=>s+Math.abs(x-m[k]),0)
+ return [...rows].sort((a,b)=>cost(a)-cost(b)||Math.abs(a.i-center)-Math.abs(b.i-center))[0]
 }
-export function analyse(ps,hand,player='rola'){
- const pro=referenceFor(player,hand)
+function loadLeg(ps,j){
+ const ids=[j-2,j,j+2]
+ const rows=windowRows(ps,ids,9,30,p=>[angle(...ids.map(k=>p[k]))]).filter(({v})=>v[0]>=75)
+ const before=rows.filter(r=>r.i<=21),end=typical(rows.filter(r=>r.i>=25&&r.i<=29))
+ if(!end||before.length<7)return null
+ const bends=[]
+ for(let i=11;i<=19;i++){
+  const row=typical(before.filter(r=>Math.abs(r.i-i)<=2),4)
+  if(row)bends.push(row)
+ }
+ const start=bends.sort((a,b)=>a.v[0]-b.v[0])[0]
+ if(!start)return null
+ const middle=typical(rows.filter(r=>r.i>=20&&r.i<=24))
+ if(!middle)return null
+ const a=start.v[0],b=end.v[0],d=b-a,late=b-middle.v[0]
+ // A deep squat alone earns no bonus. Look for extension that carries
+ // from the loading phase into the forward swing.
+ const flex=ramp(174-a,0,39),drive=ramp(d,0,34)
+ const link=ramp(late,-5,13)*(1-ramp(middle.v[0]-b,2,20))
+ const sync=ramp(late/Math.max(10,d),.12,.65)
+ const points=12+19*flex+23*drive+18*link+22*sync+6*ramp(b,124,170)
+ return {ids,start,end,a,b,d,late,points}
+}
+function rotation(ps){
+ const ids=[11,12,23,24]
+ const hasDepth=p=>ids.every(k=>[p[k][3],p[k][5]].every(Number.isFinite))
+ const depth=ps.slice(12,36).filter(p=>visible(p,...ids)&&hasDepth(p)).length>=18
+ function axes(p){
+  return [11,23].map(k=>depth?Math.atan2(p[k][5]-p[k+1][5],p[k][3]-p[k+1][3])*180/Math.PI:
+   (p[k][0]-p[k+1][0])/size(p)*(k===11?100:155))
+ }
+ const raw=windowRows(ps,ids,12,37,p=>depth&&!hasDepth(p)?[NaN]:axes(p))
+ if(raw.length<17)return
+ const dif=(a,b)=>depth?wrap(a-b):a-b
+ // Anchor each axis to a typical preparation value; ignore isolated flips.
+ const ref=raw.find(r=>r.i>=16)
+ const rows=raw.map(r=>({i:r.i,v:r.v.map((v,k)=>dif(v,ref.v[k]))}))
+ const at=(lo,hi)=>typical(rows.filter(r=>r.i>=lo&&r.i<=hi))
+ const a=at(14,20),b=at(25,29),c=at(33,37)
+ if(!a||!b||!c)return
+ const [s,h]=a.v.map((v,k)=>dif(b.v[k],v))
+ const tail=dif(c.v[0],b.v[0])
+ if(Math.abs(s)>150||Math.abs(h)>145||Math.abs(tail)>135)return
+ const sc=Math.abs(s),hc=Math.abs(h),both=s*h>0
+ // A camera looking square-on can conceal rotation in a width-only model.
+ if(!depth&&Math.max(sc,hc)<10)return
+ const early=at(21,24)
+ if(!early)return
+ const progress=Math.abs(dif(early.v[0],a.v[0]))
+ const f=depth?1:.72
+ const continuity=1-ramp(progress-sc,5*f,36*f)
+ const timing=sc/(sc+Math.abs(tail)+.01)
+ // Check how much of the turn is carried through the final ~150 ms.
+ const finalTurn=Math.abs(dif(b.v[0],early.v[0]))
+ const carries=ramp(finalTurn,5*f,54*f)
+ const points=10+18*ramp(sc,5*f,85*f)+17*ramp(hc,3*f,64*f)+
+  9*(both?1:0)+16*ramp(timing,.22,.76)+8*continuity+22*carries
+ const delayed=timing<.46&&Math.abs(tail)>22*f
+ const quiet=sc<38*f||hc<19*f
+ const stall=!both||continuity<.48||finalTurn<14*f
+ const label=delayed?'主要转肩出现在触球之后':quiet?'前挥时髋肩变化偏小':stall?'转肩与前挥衔接偏弱':'前挥时髋肩顺势展开'
+ const measure=depth?'引拍到触球，肩线估计转了 '+round(sc)+'°，髋线约 '+round(hc)+'°':
+  '肩线投影变幅约为躯干长的 '+round(sc)+'%，髋线约 '+round(hc/1.55)+'%'
+ return {points:delayed||quiet||stall?Math.min(74,points):points,frames:[a.i,b.i],measure,label,depth,
+  effect:delayed?'球快到拍面时，转肩还没跟上，手臂容易先去够球。':quiet?'前挥中躯干参与的迹象较少，留给手臂加速的时间更短。':stall?'触球前最后一段的转体和挥拍没有明显同步。':'从引拍到触球，腰带和肩线都在向击球方向转动。',
+  tip:delayed?'来球落地前先侧身，前挥时让胸口随腰带一起转向来球。':quiet?'引拍时用非持拍手带肩转身，再让腰带带着胸口转回。':stall?'引拍后别停住胸口，让转身和挥拍连成一个动作。':'保留侧身准备，让转身自然带动手臂向前。'}
+}
+function evaluate(ps,hand){
  if(!ps[27]||ps.filter(Boolean).length<24)throw Error('没有稳定跟踪到球员。请点选画面中自己的躯干，或换一段光线较好、球员更大的视频。')
- const w=hand==='right'?16:15
- const length=median(ps.filter(Boolean).map(size))
- const hands=ps.slice(14,37).filter(p=>visible(p,w)).map(p=>[(p[w][0]-center(p)[0])/length,(p[w][1]-center(p)[1])/length])
- if(hands.length>=8&&hands.every(pt=>dist(hands[0],pt)<.18))throw Error('这段画面里的持拍手移动很小，请确认持拍手和击球时间，再试一次。')
- const knee=[25,26].map(j=>({j,start:joint(ps,15,j),end:joint(ps,27,j)})).filter(x=>x.start&&x.end).sort((a,b)=>a.start-b.start)[0]
- const trunkAt=n=>representative(ps,n,[11,12,23,24])?.v
- const startWidths=trunkAt(15),forwardWidths=trunkAt(22)
- const armFrame=representative(ps,27,[w-4,w-2,w])
- const elbow=armFrame?.v[0]??null
- const shift=n=>{
-  const row=representative(ps,n,[11,12,23,24,27,28])
-  return row?row.v[0]/length:null
- }
- const lean=shift(39)
- const pose=armFrame?ps[armFrame.i]:null
- const reach=pose&&visible(ps[27],w)?dist(pose[w],pose[w-4])/length:null
+ const w=hand==='right'?16:15,length=median(ps.filter(Boolean).map(size))
+ const hands=windowRows(ps,[w],14,36,p=>[(p[w][0]-center(p)[0])/length,(p[w][1]-center(p)[1])/length])
+ if(hands.length<5||hands.filter(q=>dist(q.v,hands[0].v)>.18).length<2)throw Error('持拍手移动很小或被遮挡，请确认持拍手和击球时间，再试一次。')
  const sections=[]
- function add(n,title,measure,tip,rank,ids,drill,issue,effect,check){
-  const reference=pro.reference[sections.length]
-  sections.push({n,title,measure,reference,tip,rank,ids,drill,issue,effect,check})
-
+ function add(ids,result,drill,check){
+  const [n,title,badge,defaults,labels,retake]=phases[sections.length]
+  const score=Number.isFinite(result?.points)?round(clamp(result.points,0,100)):null
+  const rank=score===null?0:score>=80?1:score>=65?2:3
+  sections.push({n,title,badge,score,rank,ids,frames:result?.frames??defaults,labels,
+   measure:result?.measure??'连续画面不足，不计分',issue:result?.label??'这组关节没看清',
+   freeHand:result?.freeHand,effect:result?.effect??'无法从这段画面可靠判断。',tip:result?.tip??retake,drill,check})
  }
- const j=knee?.j||25,delta=knee?knee.end-knee.start:null
- const side=j===25?'左':'右'
- const tall=knee&&knee.start>158 && knee.end>154
- const late=knee&&!tall&&delta<4&&knee.start<155
- const legCue=!knee?'重拍时把膝盖和双脚都留在画面里。':tall?'引拍时先用小碎步找好距离，落脚时屈膝，再蹬地转身。':late?'先站稳，前挥时让腿自然伸展，带动腰和肩转向前方。':'保留屈膝的弹性，随来球高度调整，不必刻意跳起。'
- add(15,'屈膝蓄力',knee?side+'膝在准备时约 '+knee.start+'°，触球时约 '+knee.end+'°':'膝盖或脚踝被挡住了',legCue,!knee?0:tall?5:late?4:1,[j-2,j,j+2],
-  '慢挥 8 次。每次引拍后停一拍，感觉脚下踩稳，再连贯地蹬地、转身、挥拍。',
-  tall?'准备时'+side+'腿较直，留给蹬地的空间小':late?'从蓄力到触球，'+side+'腿伸展不明显':'屈膝与支撑',
-  tall?'遇到低球时，手臂可能要单独向下够球。':'如果双腿一直蹲着，前挥就更依赖手臂。低球时可以多保持一会儿屈膝。',
-  '引拍能稳住，向前挥拍时身体自然升起，不用踮脚抢着起身。')
- const readable=!!(startWidths&&forwardWidths)
- const change=k=>readable?Math.round(Math.abs(forwardWidths[k]-startWidths[k])*100/length):null
- const shoulderChange=change(0),hipChange=change(1)
- const quiet=readable&&shoulderChange<7,still=readable&&hipChange<5
- const trunk=!readable?'换个斜侧机位，让双肩和髋部保持可见。':quiet&&still?'蹬地后让腰带扣先转向前方，再让胸口带着手臂走。':quiet?'腰转动后，让胸口接着转向出球方向，别只把手往前送。':still?'先踩稳再转髋，让肩跟着髋走，避免只转上半身。':'保持身体带着手臂一起向前挥拍的节奏。'
- add(22,'髋肩衔接',!readable?'髋肩轮廓不清楚':'前挥初段，髋宽变化约为躯干长的 '+hipChange+'%，肩宽变化约为 '+shoulderChange+'%',trunk,!readable?0:quiet||still?3:1,[11,12,23,24],
-  '半速挥拍 8 次。前 4 次把一只手放在腰带处感受转髋，后 4 次放松双臂，连起来挥。',
-  quiet&&still?'前挥初段，髋和肩的转动迹象都不明显':quiet?'髋部在动，肩部跟进不明显':still?'肩部在动，髋部参与不明显':'髋肩配合',
-  '如果提前用手拉拍，腿和躯干的动作就很难带动拍头。机位也会影响这一判断。',
-  '前挥时先看到腰部启动，胸口跟上，手臂随后挥出。')
- const arm=Number.isFinite(elbow)&&Number.isFinite(reach)
- const tight=arm&&reach<.64&&elbow<115
- add(27,'触球空间',arm?'触球时肘角约 '+elbow+'°，肩到手腕的距离约为躯干长的 '+Math.round(reach*100)+'%':'触球时手腕或手肘被遮挡',
-  !arm?'从持拍侧斜拍，让手腕和肘部露出来。':tight?'提前用小步让开球路，留出身侧空间，向斜前方挥拍。':'保持身侧的挥拍空间，肘部自然弯曲，无需锁直。',
-  !arm?0:tight?6:1,[w-4,w-2,w],
-  '练 10 个慢速落地球。球落地前先调整站位，触球后继续把拍子向前送，再自然收拍。',
-  tight?'触球时手臂偏挤，手腕离肩较近':'触球时的挥拍空间',
-  '如果离球太近，手肘容易缩到腰边，拍子难以顺畅向前挥。',
-  '触球时肘部不贴腰，拍子能顺势向前走，不用临时往后躲。')
- const drift=lean!=null&&Math.abs(lean)>.36
- const endShift=shift(46)
- const persistent=drift&&endShift!=null&&Math.sign(endShift)===Math.sign(lean)&&Math.abs(endShift)>.32
- add(39,'随挥与回位',lean==null?'随挥时双脚没有同时入镜':Math.abs(lean)<.08?'随挥时身体中心接近两踝中点':'随挥时身体中心偏向画面'+(lean<0?'左':'右')+'侧，距两踝中点约为躯干长的 '+Math.round(Math.abs(lean)*100)+'%',
-  lean==null?'拍到落脚和下一步，再检查能否顺畅回位。':drift?'先完成随挥，再用一两步稳住身体，把球拍带回身前。':'保持随挥后用小步回位的节奏。',
-  lean==null?0:persistent?4:drift?2:1,[11,12,23,24,27,28],
-  '练 8 组连续两球。第一球随挥后把拍子带回身前，再接同伴随机喂来的第二球。',
-  drift?'随挥时身体偏向一侧，留意第一步回位':'随挥后的平衡',
-  '跑动中出现侧倾很常见。如果收拍后仍不稳，下一球向反方向启动就会慢。',
-  '第二球来之前，双脚已能向任一侧启动，拍头回到身前。')
- const ordered=[...sections].sort((a,b)=>b.rank-a.rank)
- if(!ordered[0].rank)throw Error('这段画面缺少可用的关节点，请选一段能看到完整挥拍和双脚的正手。')
- const top=ordered[0].rank===1?sections.find(s=>s.n===27&&s.rank)||ordered[0]:ordered[0]
- return {sections,top,length,player:pro.key}
+ const leg=[loadLeg(ps,25),loadLeg(ps,26)].filter(Boolean).sort((a,b)=>b.points-a.points||a.a-b.a)[0]
+ if(leg){
+  const {points,start,end,a,b,d,late,ids}=leg,side=ids[1]===25?'左':'右'
+  const early=late<Math.max(5,.29*d)&&d>=15,flat=d<12,high=a>153
+  add(ids,{points:early||flat||high?Math.min(74,points):points,frames:[start.i,end.i],
+   measure:side+'膝约 '+a+'° → '+b+'°，'+(d>=0?'伸展':'弯曲')+Math.abs(d)+'°',
+   label:high?'准备时膝盖接近伸直':flat?'前挥时屈伸变化较小':early?'伸膝集中在前挥之前':d>26?'屈膝后顺势蹬伸':'前挥时有屈伸配合',
+   effect:high?'准备时重心较高，遇到低球要额外下探。':flat?'这一侧膝盖从准备到触球的变化较小，留意是否一直蹲着打。':early?'这条腿在触球前已完成大部分伸展，留给向前送拍的幅度较小。':'膝盖先弯曲，再随前挥逐渐打开，给挥拍留出了节奏。',
+   tip:high?'来球落地时就微屈双膝，让视线随球降低。':flat?'弯膝接球，向前送拍时让腿自然伸展。':early?'把起身留到前挥，试着让膝盖和拍头一起往前上方走。':'按来球高度调整下沉幅度，保持先屈再伸。'},
+   '做 8 次慢速抛球正手，默念「沉下、送出」。','看前挥开始时，膝盖是否还留有伸展空间。')
+ }else add([23,25,27])
+ const turn=rotation(ps)
+ add([11,12,23,24],turn,'做 6 次徒手转体，再用同样的节奏打 6 个慢球。','看前挥时肩线和腰带是否都已经转动。')
+ const arm=[w-4,w-2,w]
+ const reaches=windowRows(ps,arm,17,29,p=>[angle(...arm.map(k=>p[k])),100*dist(p[w],p[w-4])/length])
+ const contact=typical(reaches.filter(r=>Math.abs(r.i-27)<=2),2)
+ const before=typical(reaches.filter(r=>r.i<24),2)
+ if(contact&&visible(ps[27],...arm)){
+  const [deg,span]=contact.v
+  const crowded=deg<108&&span<68,short=span<58
+  const freedom=ramp(span,28,99),open=ramp(deg,62,145)
+  // Allow bent- and straight-arm forehands. Projection alone is ambiguous.
+  // Space is not improved by locking the elbow. Include the adjacent frames
+  // and do not give a perfect mark for a single fully extended projection.
+  const nearby=reaches.filter(r=>Math.abs(r.i-27)<=2)
+  const typicalReach=median(nearby.map(r=>r.v[1]))
+  const stable=1-ramp(median(nearby.map(r=>Math.abs(r.v[1]-typicalReach))),3,32)
+  const points=14+34*freedom+18*open+16*Math.max(open,freedom)+15*stable
+  add(arm,{points:crowded?Math.min(points,58):points,frames:[before?.i??21,contact.i],
+   measure:'肘角约 '+deg+'°，肩腕间距约为躯干长的 '+round(span)+'%',
+   label:crowded?'触球时手肘挤在身侧':short?'肩腕在画面中较靠近':span>=81?'触球时手臂舒展':'持拍手留有挥拍空间',
+   effect:crowded?'肘角与肩腕间距都偏小，拍子向前通过的空间可能受限。':short?'机位也会缩短画面里的距离。先从侧面确认手臂有没有贴身。':'触球附近手腕和身体之间留有距离，肘部可以自然弯曲。',
+   tip:crowded||short?'用最后两小步微调距离，让手肘能自然通过身侧。':'保留这段身侧空间，来球更近时先用脚找距离。'},
+   '在同一位置喂 8 个慢球，最后两步小一点，让拍子从身侧顺畅通过。','看手肘是否自然伸展，避免刻意锁直。')
+ }else add(arm)
+ const support=[11,12,23,24,27,28]
+ const base=windowRows(ps,support,30,48,p=>{
+  const delta=Math.abs(center(p)[0]-mid(p[27],p[28])[0])/length
+  const width=Math.abs(p[27][0]-p[28][0])/length
+  const tilt=Math.abs(mid(p[11],p[12])[0]-mid(p[23],p[24])[0])/length
+  return [delta,width,tilt]
+ })
+ const landing=typical(base.filter(r=>r.i<=39),5),ready=typical(base.filter(r=>r.i>=41),4)
+ if(landing&&ready){
+  const [x,width,lean]=landing.v,[y,width2,lean2]=ready.v
+  const outside=Math.max(0,y-width2/2),back=Math.max(0,x-width/2)-outside
+  // Assess trunk control over a moving support base. Never equate a narrow
+  // two-dimensional stance with poor balance on its own.
+  const control=1-ramp(outside,.04,.47),upright=1-ramp(lean2,.06,.48)
+  const steady=1-ramp(Math.max(lean,lean2),.09,.49)
+  const settle=1-ramp(-back,.02,.28)
+  const recovery=windowRows(ps,[31-w,11,12,23,24],31,40,p=>[(mid(p[23],p[24])[1]-p[31-w][1])/length])
+  const free=typical(recovery,4)
+  const low=free&&free.v[0]<.2
+  const posture=10+33*control+26*upright+17*steady+14*settle
+  const points=free ? .77*posture+23*ramp(free.v[0],.04,.63):posture
+  const off=outside>.15,tilting=lean2>.24
+  add(support,{points:off||tilting?Math.min(points,74):points,frames:[low?free.i:landing.i,ready.i],freeHand:low?31-w:null,
+   measure:low?'随挥时非持拍手接近髋部高度':'躯干离两脚中点的偏移约为躯干长的 '+round(x*100)+'% → '+round(y*100)+'%',
+   label:low?'随挥时非持拍手垂得较低':off?'收拍后身体仍偏出支撑范围':tilting?'收拍时上身向一侧倾斜':back>.12?'随挥后重新找回平衡':'随挥落地后上身较稳',
+   effect:low?'持拍手已挥过身体，另一只手仍在腰带附近，双手重新回到身前的路程更长。':off?'收拍后躯干投影仍在两脚外侧。若在跑动救球，再看下一步能否接住重心。':tilting?'收拍后的肩部与髋部横向错开，回到准备姿势还需要调整。':'随挥后上身保持在支撑范围附近，为下一步移动留了余地。',
+   tip:low?'收拍时让另一只手迎向拍颈，接着把拍子带回身前。':off||tilting?'收拍后用一小步接住重心，保持上身稳定再回中。':'延续这次落脚节奏，收拍后让双手回到身前。'},
+   '打 6 个交替落点的慢球，每次收拍后接一步回位。','看落脚后是否能直接迈向下一球。')
+ }else add(support)
+ const rated=sections.filter(s=>s.score!==null).sort((a,b)=>b.score-a.score)
+ const valid=rated.length
+ if(valid<2)throw Error('有效环节不足两项，无法评分。请选一段能看清肩髋、持拍手和双脚的正手。')
+ // The preparation/transfer scores have greater weight than a single
+ // contact photograph. Renormalize over visible phases only.
+ const weights=[25,35,20,20]
+ sections.forEach((s,i)=>{s.weight=weights[i]})
+ const score=round(rated.reduce((sum,s)=>sum+s.score*s.weight,0)/rated.reduce((sum,s)=>sum+s.weight,0))
+ const strength=rated[0],top=rated.at(-1)
+ const highlight=strength.rank===1?strength.issue:strength.title+' · '+strength.score+' 分'
+ const badge=strength.score>=80?strength.badge+'出色':strength.score>=65?strength.badge+'初见成效':'先打好动作基础'
+ return {version:2,score,valid,badge,highlight,strength,top,sections,length,depth:!!turn?.depth}
+}
+
+// Re-use the measured track for sensitivity checks, never duplicate edge
+// poses. Only compare estimates using exactly the same visible dimensions.
+export function analyse(ps,hand){
+ const result=evaluate(ps,hand)
+ const scores=[result.score]
+ for(const by of [-1,1]){
+  const shifted=ps.map((_,i)=>ps[i+by]??null)
+  if(!shifted[27])continue
+  try{
+   const next=evaluate(shifted,hand)
+   if(next.sections.every((s,i)=>!!s.rank===!!result.sections[i].rank))scores.push(next.score)
+  }catch{ /* An adjacent frame can legitimately be unavailable. */ }
+ }
+ result.sensitivity=scores.length===3?[Math.min(...scores),Math.max(...scores)]:null
+ return result
 }

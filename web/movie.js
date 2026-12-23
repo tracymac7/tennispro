@@ -1,118 +1,127 @@
 import {Muxer,ArrayBufferTarget} from './engine/mp4-muxer.mjs'
-import {clamp,center,visible,median} from './analysis.js?v=21'
-import {referenceFor,exampleFor,phaseFrames} from './players.js?v=21'
+import {clamp,center,visible,median} from './analysis.js?v=23'
 
 export const duration=41, fps=24
 const mint='#63ead1',lime='#d4fb53',dim='#bbccc6',chalk='#f6fbf7',bg='#071f1c'
 const bones=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[24,26],[25,27],[26,28]]
-function painter(canvas,{frames,poses,report,atlas,hand,demo}){
+function painter(canvas,{frames,poses,report,hand,demo,stamp}){
  const c=canvas.getContext('2d',{alpha:false}),w=frames[0].width,h=frames[0].height
- const pro=referenceFor(report.player,hand),notes=pro.notes
- const example=exampleFor(pro.key)
- const cw=334,ch=377,y=165
- const cropH=Math.min(h,w*ch/cw,report.length*5.4),cropW=cropH*cw/ch
- const points=poses.map((p,j)=>{
-  const near=poses.slice(Math.max(0,j-4),j+5).filter(Boolean).map(center)
+ const {length,score,badge,strength,top,valid,sections}=report
+ const gold='#ffbf82',base='#10372e',light='#245144'
+ const points=poses.map((p,i)=>{
+  const near=poses.slice(Math.max(0,i-3),i+4).filter(Boolean).map(center)
   const fallback=center(poses[27])
-  return [(median(near.map(q=>q[0]))??fallback[0]),(median(near.map(q=>q[1]))??fallback[1])+report.length*.32]
+  return [0,1].map(k=>median(near.map(q=>q[k]))??fallback[k])
  })
- function box(x,y,w,h,color,r=0){
+ function box(x,y,width,height,color,r=0){
   c.fillStyle=color;c.beginPath()
-  if(r&&c.roundRect)c.roundRect(x,y,w,h,r);else c.rect(x,y,w,h)
+  if(r&&c.roundRect)c.roundRect(x,y,width,height,r);else c.rect(x,y,width,height)
   c.fill()
  }
- function label(str,x,y,sz=28,color=chalk,weight=600,max=662){
-  c.font=weight+' '+sz+'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
-  c.textBaseline='middle';c.fillStyle=color;c.fillText(str,x,y,max)
+ function text(str,x,y,size,color=chalk,bold=600,width=650,align='left'){
+  c.fillStyle=color;c.textAlign=align;c.textBaseline='middle'
+  c.font=bold+' '+size+'px "PingFang SC","Microsoft YaHei",sans-serif'
+  c.fillText(String(str),x,y,width)
  }
- function paragraph(str,x,y,sz,width,rows=2,color=chalk){
-  c.font='550 '+sz+'px "PingFang SC","Microsoft YaHei",system-ui,sans-serif'
-  let lines=['']
-  for(const ch of str){
-   let n=lines.length-1
-   if(c.measureText(lines[n]+ch).width>width&&lines.length<rows&&!/[，。、！？]/.test(ch))lines.push(ch)
-   else lines[n]+=ch
-  }
-  lines.forEach((line,i)=>label(line,x,y+i*(sz+10),sz,color,550,width))
+ function paragraph(str,y,width=605,size=29){
+  const chars=Array.from(str),num=Math.floor(width/size)
+  for(let i=0;i<chars.length;i+=num)text(chars.slice(i,i+num).join(''),54,y+i/num*(size+11),size,chalk,540,width)
  }
- function line(a,b,color,width=4){
-  c.beginPath();c.moveTo(...a);c.lineTo(...b);c.strokeStyle=color;c.lineWidth=width;c.stroke()
- }
- function dot(p,color){
-  c.beginPath();c.arc(...p,6,0,Math.PI*2);c.fillStyle=color;c.fill();c.lineWidth=2;c.strokeStyle=bg;c.stroke()
- }
- function pictures(i,active,photo){
-  const p=poses[i],sx=clamp(points[i][0]-cropW/2,0,w-cropW),sy=clamp(points[i][1]-cropH/2,0,h-cropH)
-  const pos=id=>[20+(p[id][0]-sx)*cw/cropW,y+(p[id][1]-sy)*ch/cropH]
-  c.save();box(20,y,cw,ch,bg,13);c.clip()
-  c.drawImage(frames[i],sx,sy,cropW,cropH,20,y,cw,ch)
-  if(p){
-   for(const [a,b] of bones){
-    if(!visible(p,a,b))continue
-    const focus=active?.ids.includes(a)&&active?.ids.includes(b)
-    line(pos(a),pos(b),'#09241e66',focus?8:4)
-    line(pos(a),pos(b),focus?lime:'#64f7dcaf',focus?5:2.5)
+ function shot(i,y,height,section,hold){
+  const p=poses[i],[x0,y0]=points[i],width=660
+  const ratio=width/height
+  const cropH=Math.min(h,w/ratio,length*4.56),cropW=cropH*ratio
+  const sx=clamp(x0-cropW/2,0,w-cropW),sy=clamp(y0+length*.37-cropH/2,0,h-cropH)
+  c.save()
+  box(30,y,width,height,base,22);c.clip()
+  c.drawImage(frames[i],sx,sy,cropW,cropH,30,y,width,height)
+  const project=q=>[30+(q[0]-sx)*width/cropW,y+(q[1]-sy)*height/cropH]
+  if(section&&p){
+   const ids=section.ids
+   c.lineCap='round'
+   const mark=(a,b,color)=>{
+    c.beginPath();c.moveTo(...project(a));c.lineTo(...project(b))
+    c.strokeStyle='#0616118c';c.lineWidth=8;c.stroke()
+    c.strokeStyle=color;c.lineWidth=4;c.stroke()
    }
-   for(const k of active?.ids||[])if(visible(p,k))dot(pos(k),lime)
-   if(active?.n===39&&visible(p,27,28))line(pos(27),pos(28),lime)
-  }
-  c.restore()
-  c.save();box(366,y,cw,ch,bg,13);c.clip()
-  if(pro.mirror){c.translate(1066,0);c.scale(-1,1)}
-  const sw=352*cw/ch,ox=(384-sw)/2
-  if(pro.photos){
-   const w=atlas.width/2,h=atlas.height/2
-   c.drawImage(atlas,(photo%2)*w,Math.floor(photo/2)*h,w,h,366,y,cw,ch)
-  }else c.drawImage(atlas,(i%7)*384+ox,Math.floor(i/7)*352,sw,352,366,y,cw,ch)
-  if(active&&notes?.[i]){
-   for(const chain of notes[i]){
-    const a=chain.map(([x,z])=>[366+(x-ox)*cw/sw,y+z*ch/352])
-    a.forEach((q,j)=>{if(j)line(a[j-1],q,lime,4)})
-    a.forEach(q=>dot(q,lime))
+   if(section.n===39&&visible(p,...ids)){
+    const ankles=[(p[27][0]+p[28][0])/2,(p[27][1]+p[28][1])/2]
+    mark(p[27],p[28],mint)
+    mark(center(p),[center(p)[0],ankles[1]],gold)
+    if(section.freeHand&&visible(p,section.freeHand))mark(p[section.freeHand],p[section.freeHand+8],gold)
+   }else{
+    for(const [a,b] of bones)if(ids.includes(a)&&ids.includes(b)&&visible(p,a,b))
+     mark(p[a],p[b],a===23&&b===24?mint:gold)
+   }
+   for(const k of ids)if(visible(p,k)){
+    c.beginPath();c.arc(...project(p[k]),6,0,Math.PI*2);c.fillStyle=lime;c.fill()
+    c.strokeStyle=bg;c.lineWidth=2;c.stroke()
    }
   }
   c.restore()
+  const label=hold??(section?'慢放':'原片慢放')
+  box(44,y+14,288,44,'#001912d9',10)
+  text(label+'   /   '+(stamp+(i-27)/30).toFixed(2)+' 秒',59,y+36,22,chalk,600,257)
+ }
+ function header(t,label){
+  box(0,0,720,1080,bg)
+  text('RallyLens   /   拍序',30,45,30,lime,720)
+  text(label,690,45,26,dim,520,370,'right')
+  box(30,82,660,4,light);box(30,82,660*t/duration,4,lime)
+  text('单拍训练参考 · '+valid+' 项可评 · 角度和距离受拍摄方向影响',30,1020,21,dim,460)
+  text(demo?'Maria Sharapova on Amelia Island · Jack Kennard · CC BY 2.0 · 节选标注':'tennis.mistankite.com    /    '+(hand==='right'?'右手':'左手')+'正手',30,1051,demo?17:21,dim,500)
+ }
+ function highlights(y){
+  text(strength.score>=80?'本拍亮点':'相对强项',32,y,25,mint)
+  text(report.highlight,177,y,30,chalk,650,505)
+  text(top.rank===1?'进阶挑战':top.rank===2?'继续打磨':'优先改进',32,y+57,25,gold)
+  text(top.rank===3?top.issue:top.title,177,y+57,30,chalk,650,505)
+ }
+ function scoreTitle(y){
+  text(score,28,y,111,lime,800,174)
+  text('/ 100',184,y+18,31,dim,560)
+  text(valid===4?'正手动作评分':'正手局部评分',311,y-26,25,mint)
+  text(badge,310,y+22,38,chalk,680,375)
  }
  return t=>{
-  const phase=t<5?-1:t<35?Math.floor((t-5)/7.5):4
-  const recap=phase===4
-  const s=recap?report.top:report.sections[phase]
-  const elapsed=phase===-1?t:recap?t-35:t-5-phase*7.5
-  const i=phase===-1?Math.min(48,Math.floor(t*10)):recap?s.n:s.n-12+Math.min(12,Math.floor(elapsed*7))
-  box(0,0,720,1080,bg)
-  label('RallyLens  /  拍序',24,43,30,lime,750)
-  label('正手发力链',516,43,28,dim,550,177)
-  box(20,83,680,4,'#335049',2);box(20,83,680*t/duration,4,lime,2)
-  label(demo?'示例  ·  '+example.name:'你的正手',23,127,26,mint,650,320)
-  label(pro.label,370,127,26,lime,650,322)
-  const photo=phaseFrames.indexOf(s?.n??27)
-  pictures(i,i===s?.n?s:null,photo)
-  label(i===27?'触球附近':(i<27?'触球前 ':'触球后 ')+(Math.abs(i-27)/30).toFixed(2)+' 秒',23,579,25,dim)
-  label(pro.photos?'实拍定格':phase===-1?'同步慢放':i===s.n?'关键帧定格':'慢放观察',558,579,24,dim,550,138)
-  if(phase===-1){
-   label('看清一次正手发力',22,664,50,chalk,750)
-   paragraph(pro.photos?'左侧慢放本次正手，右侧用四张不同时刻的实拍照片，分环节对照动作。':'用触球帧对齐两段实拍，先看腿和躯干，再看持拍手与身体的距离。',24,746,32,670)
-   box(21,844,678,123,'#163c33',18)
-   label(report.top.rank>1?'优先检查 · '+report.top.title:'继续保持',44,880,26,mint)
-   label(report.top.issue,44,928,33,lime,700,634)
-  }else if(recap){
-   label('下一组练习  /  '+s.title,22,656,40,lime,720)
-   paragraph(s.drill,24,733,31,670,4)
-   paragraph('练完自查  /  '+s.check,24,910,26,669,3,dim)
+  if(t<5){
+   header(t,demo?'示例复盘':'我的正手')
+   scoreTitle(167)
+   const start=Math.max(0,Math.ceil(27-stamp*30))
+   shot(Math.min(48,start+Math.floor(t*11)),255,585)
+   highlights(891)
+  }else if(t>=35){
+   header(t,'这一拍的成绩单')
+   scoreTitle(178)
+   sections.forEach((s,k)=>{
+    const y=306+83*k
+    text(s.title,32,y,29)
+    box(222,y-6,365,13,light,6)
+    if(s.rank)box(222,y-6,s.score*3.65,13,s.rank===1?lime:gold,6)
+    text(s.score??'—',686,y,34,s.rank?chalk:dim,680,90,'right')
+   })
+   highlights(665)
+   box(30,789,660,202,base,20)
+   text('下一组练习   /   '+top.title,54,830,27,lime)
+   paragraph(top.drill,887,600,30)
   }else{
-   label(s.title+(s.rank>1?'  /  '+s.issue:!s.rank?'  /  画面不足':''),22,643,37,chalk,760)
-   label(s.measure,23,700,29,mint,620,670)
-   paragraph(s.reference,23,759,28,670,2,dim)
-   box(20,842,680,143,'#173e34',15)
-   label('试着这样做',41,872,24,lime)
-   paragraph(s.tip,41,915,29,638)
+   const j=Math.floor((t-5)/7.5),s=sections[j],u=(t-5)%7.5
+   const [a,b]=s.frames,start=Math.max(0,Math.ceil(27-stamp*30),a-6),end=Math.min(48,b+5)
+   header(t,'0'+(j+1)+'   /   04     '+s.title)
+   const k=u<3.5?-1:u<5.3?0:1
+   const i=k<0?roundFrame(start,end,u/3.5):s.frames[k]
+   shot(i,108,520,s,k<0?null:s.labels[k])
+   const status=!s.rank?'未计分':s.rank===1?'值得保持':s.rank===2?'继续打磨':'建议改进'
+   text(status+(s.rank?'   /   '+s.score+' 分':''),32,671,27,s.rank>1?gold:mint)
+   text(s.issue,30,728,39,chalk,720)
+   text(s.measure,32,784,27,dim,520)
+   box(30,831,660,156,base,18)
+   text(s.rank?'下一球这样练':'拍摄建议',54,867,25,lime)
+   paragraph(s.tip,913,600,27)
   }
-  label('二维画面估计，不能测出实际力量或髋肩旋转角度。',24,1010,20,dim,500)
-  const credit=pro.photos?pro.photos[photo]:pro.credit
-  label(credit+' · '+(pro.photos?'裁切':'节选、裁切、标注')+(pro.mirror?'、镜像':''),24,1038,16,dim,450)
-  label((demo?example.credit+' · ':'')+'tennis.mistankite.com/credits.html#'+pro.key,24,1062,16,dim,450)
  }
 }
+function roundFrame(a,b,t){return Math.round(a+(b-a)*t)}
 const sleep=n=>new Promise(resolve=>setTimeout(resolve,n))
 const config={codec:'avc1.42001f',width:720,height:1080,bitrate:2600000,framerate:fps,avc:{format:'avc'},latencyMode:'realtime'}
 async function mp4(canvas,draw,progress,check){
@@ -127,7 +136,7 @@ async function mp4(canvas,draw,progress,check){
    if(failure)throw failure
    const t=k/fps
    // Keep moving portions fluid and encode held annotations at 4 fps.
-   if((t>=35||t>=5&&(t-5)%7.5>1.8)&&k%6&&k!==duration*fps-1)continue
+   if((t>=35||t>=5&&(t-5)%7.5>3.5)&&k%6&&k!==duration*fps-1)continue
    draw(t)
    const frame=new VideoFrame(canvas,{timestamp:Math.round(t*1e6),duration:Math.round(1e6/fps)})
    try{encoder.encode(frame,{keyFrame:k%48===0})}finally{frame.close()}

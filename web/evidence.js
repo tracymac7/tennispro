@@ -1,28 +1,8 @@
-import {players} from './players.js?v=21'
-import {clamp,center,visible,mid,size,angle,representative} from './analysis.js?v=21'
+import {clamp,center,visible,mid,size,angle} from './analysis.js?v=23'
 
-// All target indices are relative to the user's confirmed frame (27 at 30 Hz).
-// The second interval is a real clip from the chosen professional's demonstration.
-const phases={
- 15:{stills:[[15,'准备蓄力'],[27,'触球附近']],window:[7,31],watch:'看膝盖如何先弯曲，再随前挥伸展。'},
- 22:{stills:[[15,'引拍末段'],[22,'向前挥拍']],window:[11,32],watch:'先盯住腰带，再看胸口如何跟着转向前方。'},
- 27:{stills:[[22,'前挥途中'],[27,'触球附近']],window:[17,35],watch:'看最后一步如何留出距离，让拍子向前挥出。'},
- 39:{stills:[[39,'随挥落脚'],[46,'准备回位']],window:[26,48],watch:'看收拍后的第一步，以及球拍何时回到身前。'}
-}
-export function lesson(player,n){
- const video=players[player]?.video
- if(!video)return null
- const {window:[from,b],watch}=phases[n]
- // Keep the near-side umpire's chair out of the isolated footwork replay.
- const a=player==='alcaraz'&&n===15?13:from
- const time=i=>(video.contact+i-27)/video.fps
- return {file:video.file,start:time(a),end:time(b),still:time(n),watch}
-}
+// Photograph the exact observations that supplied each score.
 export function keyframes(poses,section,stamp){
- return phases[section.n].stills.map(([target,label])=>{
-  const i=representative(poses,target,section.ids)?.i??target
-  return {i,label,time:stamp+(i-27)/30}
- })
+ return section.frames.map((i,k)=>({i,label:section.labels[k],time:stamp+(i-27)/30}))
 }
 
 // Preserve the actual image and the marks separately so the player can hide them.
@@ -32,6 +12,7 @@ export function framing(p,section,length,width,height,anchor){
  const n=section.n,ids=section.ids
  const ok=visible(p,...ids)
  const focus=ok?ids.map(id=>p[id]):[]
+ if(section.freeHand&&visible(p,section.freeHand))focus.push(p[section.freeHand])
  const points=[[x,y-scale*1.05],[x,y+scale*(n===15||n===39?2.2:.9)],...focus]
  const xs=points.map(v=>v[0]),ys=points.map(v=>v[1])
  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys)
@@ -56,6 +37,11 @@ export function framing(p,section,length,width,height,anchor){
   line([p[27],p[28]],'cool')
   line([body,[body[0],ankles[1]]],'warm',true)
   line([ankles,[ankles[0],body[1]]],'cool',true)
+  if(section.freeHand&&visible(p,section.freeHand)){
+   line([p[section.freeHand],p[section.freeHand+8]],'warm',true)
+   frame.reading='橙线看非持拍手和髋部的距离'
+   return frame
+  }
   const sep=Math.round(Math.abs(body[0]-ankles[0])*100/length)
   frame.reading=sep<8?'躯干接近双脚中间':'躯干偏向画面'+(body[0]<ankles[0]?'左':'右')+'侧'
  }

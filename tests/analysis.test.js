@@ -32,7 +32,7 @@ test('switches striking arm and identifies knee extension prompt',()=>{
  assert.equal(duration,41)
 })
 test('occlusion suppresses knee and balance claims',()=>{
- const p=series();for(const row of p){row[27][2]=.1;row[28][2]=.1}
+ const p=rotating();for(const row of p){row[27][2]=.1;row[28][2]=.1}
  const {sections}=analyse(p,'right')
  assert.equal(sections[0].rank,0)
  assert.equal(sections[3].rank,0)
@@ -46,11 +46,11 @@ test('no tracking or still frame does not yield a fabricated diagnosis',()=>{
 test('checks presence of local model weights and playable sample files',()=>{
  const dir='web/engine/move/',model=JSON.parse(readFileSync(dir+'model.json'))
  for(const b of model.weightsManifest)for(const path of b.paths)assert.ok(existsSync(dir+path))
- for(const name of ['engine/pose_landmarker_lite.task','assets/demo.webm','assets/demo.mp4','assets/rola.webp','assets/cover.webp'])assert.ok(existsSync('web/'+name))
+ for(const name of ['engine/pose_landmarker_lite.task','assets/demo.webm','assets/demo.mp4','assets/cover.webp'])assert.ok(existsSync('web/'+name))
 })
 
 import {courtLines,hasRacket,preflight,racketScore,swingEvidence,validateStroke} from '../web/screening.js'
-import {referenceFor} from '../web/players.js'
+
 
 test('missing people and a static pose are rejected before a report can be produced',()=>{
  assert.equal(preflight(Array.from({length:22},()=>({p:null}))),'missing')
@@ -86,46 +86,28 @@ test('court fallback needs two directions of painted lines',()=>{
  for(let i=90;i<177;i++)pixel(160,i)
  assert.equal(courtLines(img),true)
 })
-test('switching reference changes footage, prompts and handedness but never the measured problem',()=>{
- const ps=series()
- const a=analyse(ps,'right','rola'),b=analyse(ps,'right','sharapova')
- assert.equal(a.top.issue,b.top.issue)
- assert.deepEqual(a.sections.map(s=>s.measure),b.sections.map(s=>s.measure))
- assert.ok(b.sections.every(s=>s.reference.includes('莎拉波娃')&&s.issue&&s.effect&&s.check))
- assert.ok(a.sections.every(s=>s.reference.includes('罗拉')))
- assert.equal(referenceFor('rola','left').mirror,false)
- assert.equal(referenceFor('sharapova','left').mirror,true)
- assert.equal(referenceFor('sharapova','right').mirror,false)
- assert.equal(referenceFor(undefined,'right').key,'rola')
- for(const k of ['sharapova','rola']){
-  const ref=referenceFor(k,'right')
-  assert.ok(existsSync('web/'+ref.atlas))
-  assert.deepEqual(Object.keys(ref.notes),['15','22','27','39'])
- }
-})
 test('poor wrist visibility suppresses arm claims, clear crowding receives a concrete cue',()=>{
  const ps=series()
  for(const p of ps.slice(26,29)){
   p[14]=[146,91,.92];p[16]=[114,92,.97]
  }
  const r=analyse(ps,'right')
- assert.equal(r.top.n,27)
- assert.match(r.top.issue,/偏挤/)
- assert.match(r.top.tip,/小步/)
- assert.match(r.top.check,/不贴腰/)
+ assert.ok(r.sections[2].score<60)
+ assert.match(r.sections[2].issue,/挤/)
+ assert.match(r.sections[2].tip,/小步/)
+ assert.match(r.sections[2].check,/自然/)
  ps[27][16][2]=0
  assert.equal(analyse(ps,'right').sections[2].rank,0)
 })
 
-import {keyframes,framing,lesson,captureEvidence} from '../web/evidence.js'
-test('each comparison uses the two relevant original moments and their own timestamps',()=>{
+import {keyframes,framing,captureEvidence} from '../web/evidence.js'
+test('timestamps are drawn from the exact measured frames',()=>{
  const ps=series(),report=analyse(ps,'right')
- const times=report.sections.map(s=>keyframes(ps,s,8.53))
- assert.deepEqual(times.map(group=>group.map(pic=>pic.i)),[[15,27],[15,22],[22,27],[39,46]])
- assert.equal(times[0][0].time.toFixed(2),'8.13')
- assert.equal(times[1][1].time.toFixed(2),'8.36')
- assert.equal(times[2][1].time.toFixed(2),'8.53')
- assert.equal(times[3][0].time.toFixed(2),'8.93')
+ for(const s of report.sections){
+  const photos=keyframes(ps,s,8.53)
+  assert.deepEqual(photos.map(x=>x.i),s.frames)
+  for(const q of photos)assert.equal(q.time,8.53+(q.i-27)/30)
+ }
 })
 test('only visible joints can have marks and the crop stays within the original',()=>{
  const ps=series(),report=analyse(ps,'right')
@@ -138,17 +120,8 @@ test('only visible joints can have marks and the crop stays within the original'
  }
  const arm=report.sections[2]
  ps[27][16][2]=0
- assert.equal(keyframes(ps,arm,5)[1].i,26)
+ assert.equal(keyframes(ps,arm,5)[1].i,arm.frames[1])
  assert.deepEqual(framing(ps[27],arm,report.length,270,290,ps[27]).lines,[])
-})
-test('the pro demonstrations align to the correct player and cover the selected phase',()=>{
- for(const [player,target] of [['rola',55],['sharapova',71]]){
-  const ranges=[15,22,27,39].map(n=>lesson(player,n))
-  assert.equal(ranges[2].still,target/29.97)
-  assert.ok(ranges.every(r=>r.start>0&&r.start<r.still&&r.still<r.end&&r.end<3.4&&r.watch))
-  assert.equal(new Set(ranges.map(r=>r.start)).size,4)
-  for(const ext of ['mp4','webm'])assert.ok(existsSync('web/'+ranges[0].file+'.'+ext))
- }
 })
 test('stills survive a local structured clone without persisting the original video',async t=>{
  const poses=series(),report=analyse(poses,'right'),reads=[]
@@ -157,7 +130,7 @@ test('stills survive a local structured clone without persisting the original vi
  globalThis.document={createElement:()=>canvas}
  t.after(()=>{delete globalThis.document})
  const captures=await captureEvidence({poses,frames,report,stamp:3,check(){},sourceAt:async t=>{reads.push(t);return {videoWidth:1200,videoHeight:1120}}})
- assert.equal(reads.length,5)
+ assert.equal(reads.length,new Set(report.sections.flatMap(s=>s.frames)).size)
  assert.ok(reads.every((n,i)=>!i||n>reads[i-1]))
  const shots=Object.values(structuredClone(captures)).flat()
  assert.equal(shots.length,8)
@@ -171,7 +144,7 @@ test('a single erratic knee frame cannot contradict the marked photograph',()=>{
  ps[15][25][0]=80
  const report=analyse(ps,'right')
  const leg=report.sections[0],pics=keyframes(ps,leg,7)
- assert.equal(leg.ids[1],25)
+ assert.ok([25,26].includes(leg.ids[1]))
  assert.notEqual(pics[0].i,15)
  for(const pic of pics){
   const geometry=framing(ps[pic.i],leg,report.length,270,290,ps[27])
@@ -180,39 +153,53 @@ test('a single erratic knee frame cannot contradict the marked photograph',()=>{
  assert.equal(pics[0].time,7+(pics[0].i-27)/30)
 })
 
-import {roster,players,phaseFrames,exampleFor} from '../web/players.js'
-test('nine distinct players keep the diagnosis and change the visual reference for all four phases',()=>{
- const ps=series(),baseline=analyse(ps,'right','rola')
- const credits=readFileSync('web/credits.html','utf8')
- assert.deepEqual(roster.map(id=>players[id].name),['德约科维奇','阿尔卡拉斯','莎拉波娃','费德勒','纳达尔','辛纳','李娜','小威廉姆斯','罗拉'])
- assert.equal(new Set(roster.map(id=>players[id].atlas)).size,9)
- assert.equal(roster.filter(id=>players[id].video).length,4)
- for(const id of roster){
-  const p=referenceFor(id,'right'),result=analyse(ps,'right',id)
-  assert.equal(result.player,id)
-  assert.notEqual(exampleFor(id).name,p.name)
-  assert.equal(p.mirror,p.hand==='left')
-  assert.equal(referenceFor(id,'left').mirror,p.hand==='right')
-  assert.deepEqual(result.sections.map(s=>s.measure),baseline.sections.map(s=>s.measure))
-  assert.deepEqual(result.sections.map(s=>s.n),phaseFrames)
-  assert.ok(result.sections.every(s=>s.reference.includes(p.name)))
-  const page=credits.split('id="'+id+'"')[1].split('</section>')[0]
-  assert.equal((page.match(/<li>/g)||[]).length,p.photos?4:1)
-  const grid=readFileSync('web/'+p.atlas)
-  assert.equal(grid.toString('ascii',8,12),'WEBP')
-  if(p.photos){
-   assert.equal(p.photos.length,4)
-   assert.ok(p.photos.every(credit=>page.includes(credit.split(' · ')[0])))
-   assert.ok(phaseFrames.every(n=>lesson(id,n)===null))
-  }else{
-   const hit=lesson(id,27)
-   assert.equal(hit.still,p.video.contact/p.video.fps)
-   for(const ext of ['mp4','webm'])assert.ok(existsSync('web/'+hit.file+'.'+ext))
-   if(['djokovic','alcaraz'].includes(id)){
-    assert.equal(hit.file,'assets/'+id)
-    assert.ok(phaseFrames.every(n=>lesson(id,n).end<58/30))
-   }
+function rotating(start=20){
+ const frames=series()
+ frames.forEach((p,i)=>{
+  const yaw=Math.min(Math.max(0,i-start)*13,92)*Math.PI/180
+  for(const k of [11,12,23,24]){
+   const sign=k%2?1:-1
+   p[k].push(sign*.18*Math.cos(yaw),0,sign*.18*Math.sin(yaw))
   }
+ })
+ return frames
+}
+test('rotating mostly after impact scores lower with the same endpoints',()=>{
+ const a=analyse(rotating(),'right'),b=analyse(rotating(27),'right')
+ assert.ok(a.score>b.score)
+ assert.match(b.sections[1].issue,/触球之后/)
+ assert.notEqual(a.strength.n,a.top.n)
+ assert.deepEqual(a,analyse(rotating(),'right'))
+ assert.ok(a.sections.every(s=>s.score>=0&&s.score<=100))
+ assert.ok(a.sensitivity[0]<=a.score&&a.sensitivity[1]>=a.score)
+ assert.ok(!('player' in a)&&!a.sections.some(s=>'reference' in s))
+})
+test('isolated visibility loss and camera translation do not give bonus points',()=>{
+ const ps=rotating()
+ const translated=ps.map((p,i)=>p.map(([x,y,...q])=>[2*x+4*i,2*y+55,...q]))
+ assert.equal(analyse(ps,'right').score,analyse(translated,'right').score)
+ ps[27][16][2]=0
+ const result=analyse(ps,'right')
+ assert.equal(result.valid,3)
+ assert.equal(result.sections[2].score,null)
+ assert.equal(result.sensitivity,null)
+ assert.equal(result.score,Math.round(result.sections.reduce((s,r)=>s+r.score*r.weight,0)/80))
+ for(const p of ps)p[27][2]=p[28][2]=0
+ assert.throws(()=>analyse(ps,'right'),/有效环节/)
+})
+test('no comparison picker, media or athlete-specific scoring dependencies in the UI',()=>{
+ for(const file of ['index.html','app.js','analysis.js','report.js','movie.js','evidence.js']){
+  assert.doesNotMatch(readFileSync('web/'+file,'utf8'),/players\.js|referenceFor|pro-picker|example-player|选择对比球员/)
  }
- assert.equal(referenceFor('__proto__','right').key,'rola')
+})
+import {baseline} from '../web/screening.js'
+test('portrait baseline requires a long stripe near the feet and court surface on both sides',()=>{
+ const img={width:320,height:500,data:new Uint8ClampedArray(320*500*4)}
+ const paint=(from,to,color)=>{for(let y=from;y<to;y++)for(let x=0;x<320;x++)img.data.set(color,4*(320*y+x))}
+ paint(0,500,[122,122,122,255]);paint(370,374,[238,239,244,255])
+ assert.equal(baseline(img,.72),false)
+ paint(300,370,[115,150,123,255]);paint(374,420,[100,125,107,255])
+ assert.equal(baseline(img,.72),true)
+ assert.equal(baseline(img,.4),false)
+ assert.equal(baseline(img,NaN),false)
 })
