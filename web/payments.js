@@ -115,10 +115,8 @@ function update(){
   $('storage-tip').textContent=saved?'本机暂存 7 天，请尽快下载。清除浏览器数据后无法恢复。':'离开网页前请及时保存成片。'
   const save=$('save')
   save.querySelector('span').textContent=download.label
-  for(const control of [save,$('share')]){
-    if(locked)control.setAttribute('aria-haspopup','dialog')
-    else control.removeAttribute('aria-haspopup')
-  }
+  if(locked)save.setAttribute('aria-haspopup','dialog')
+  else save.removeAttribute('aria-haspopup')
   save.tabIndex=0
   if(locked){
     save.removeAttribute('href');save.removeAttribute('download')
@@ -145,13 +143,18 @@ function reference(value){
 function dismiss(){
   stopTimers();epoch++;if(modal.open)modal.close()
   hideCode();action.onclick=null;action.hidden=check.hidden=true
-  if(current)current.busy=false
+  if(current){current.busy=false;current.continueShare=null}
 }
 async function unlock(c){
   c.locked=false;c.saved=true;c.record.unlocked=true;update()
   stopTimers();hideCode();check.hidden=true;reference(c.record.reference)
   status.textContent='已解锁。请及时把视频保存到手机。'
-  button('返回视频',()=>{dismiss();if(c.seen){out.currentTime=0;out.play().catch(()=>{})}})
+  button(c.continueShare?'继续分享视频':'返回视频',()=>{
+    const resume=c.continueShare
+    dismiss()
+    if(resume)resume()
+    else if(c.seen){out.currentTime=0;out.play().catch(()=>{})}
+  })
   await local('put',c.record).catch(()=>{})
 }
 async function showCode(url,until,tag){
@@ -295,7 +298,13 @@ export const checkout={
     update()
     if(stored && cfg.enabled)show()
   },
-  allowed(){if(!current || current.locked){show();return false}return true},
+  allowed(continueShare){
+    if(!current)return false
+    if(!current.locked)return true
+    if(!modal.open && typeof continueShare==='function')current.continueShare=continueShare
+    show()
+    return false
+  },
   chapter(){if(current?.locked && current.seen){show();return false}return true},
   history:historyList,
   clear(){

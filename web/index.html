@@ -3,9 +3,20 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f6f8f5">
 <title>拍序 RallyLens · 网球动作分析</title>
 <meta name="description" content="上传你的网球视频，查看单拍评分和动作截图，从屈膝到随挥看懂发力链，生成可下载的中文分析短片。">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=26">
+<link rel="canonical" href="https://tennis.mistankite.com/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tennis.mistankite.com/">
+<meta property="og:title" content="拍序 RallyLens · 网球动作分析">
+<meta property="og:description" content="上传一段网球视频，看单拍评分、慢放复盘和骨架示范。">
+<meta property="og:image" content="https://tennis.mistankite.com/rallylens-wechat.jpg">
+<meta property="og:image:width" content="1080"><meta property="og:image:height" content="684">
+<meta property="og:image:alt" content="拍序网球动作分析，扫码打开网站">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=27">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+<symbol id="send" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m7.7 10.6 7.6-4.2m-7.6 7 7.6 4.2"/></symbol>
+<symbol id="chats" viewBox="0 0 24 24"><path d="M7 16 3 18l1-4a6 6 0 0 1-2-4.5C2 5.9 5.6 3 10 3c3.5 0 6.4 1.8 7.5 4.4M7 8.5h.3m4.2 0h.3"/><path d="M21 18.2 22 21l-3.5-1.2a9 9 0 0 1-3 .5c-3.7 0-6.5-2.4-6.5-5.4s2.9-5.4 6.5-5.4 6.5 2.4 6.5 5.4c0 1.2-.3 2.3-1 3.3ZM13.5 14h.1m3.8 0h.1"/></symbol>
+<symbol id="moments" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m7 3.4 5 8.6m.4-10 4.3 7.5m3.9-2.6H11m11 6.2h-9m3.8 7.7-4.6-8M11.6 22l-4.3-7.5m-4 2.6H13M2 10.9h9"/></symbol>
 <symbol id="film" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="3"/><path d="m17 10 5-3v10l-5-3"/></symbol>
 <symbol id="upload" viewBox="0 0 24 24"><path d="M12 3v12m-5-7 5-5 5 5M4 14v4q0 3 3 3h10q3 0 3-3v-4"/></symbol>
 <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z" fill="currentColor" stroke="none"/></symbol>
@@ -16,7 +27,7 @@
 <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></symbol>
 </svg>
 <header><div class="wrap bar"><a class="logo" href="./"><img width="43" height="43" src="mark.svg" alt="">RallyLens<b>拍序</b></a>
-<nav><button class="quiet" id="guide"><svg><use href="#film"/></svg>拍摄指南</button><button id="privacy" class="quiet"><svg><use href="#lock"/></svg>隐私说明</button></nav></div></header>
+<nav><button class="quiet" id="guide"><svg><use href="#film"/></svg>拍摄指南</button><button id="privacy" class="quiet"><svg><use href="#lock"/></svg>隐私说明</button><button id="share-site" class="quiet" type="button" aria-haspopup="dialog" aria-label="微信分享网页"><svg aria-hidden="true"><use href="#chats"/></svg><span><span class="wx-prefix">微信</span>分享</span></button></nav></div></header>
 <main class="wrap">
 <input type="file" accept="video/*,.m4v,.mov,.mp4,.webm" hidden id="file">
 <section id="home">
@@ -30,6 +41,7 @@
 <div class="actions"><button class="btn pop" id="pick"><svg><use href="#upload"/></svg>上传视频</button><button class="btn glass" id="demo"><svg><use href="#play"/></svg>试用示例</button></div>
 <small>MP4、MOV、WebM <i></i> 最长 2 分钟 <i></i> 500 MB 以内</small>
 </div></div>
+<p id="wechat-tip" hidden>想把分析视频发到微信？微信内可能无法保存成片，建议上传前先点右上角「···」，用系统浏览器打开。</p>
 <section id="recent" hidden aria-labelledby="recent-title">
  <h2 id="recent-title">本机暂存的视频</h2><div id="recent-list"></div>
  <small>仅此浏览器可恢复。成片在本机暂存 7 天，请及时下载。</small>
@@ -56,7 +68,7 @@
 <div class="grid result">
 <section id="review-film" aria-label="完整分析视频">
 <div class="movie"><video id="output" playsinline controls preload="auto" loop aria-label="完整分析视频"></video></div>
-<div class="jump"><a href="#report-panel">查看动作报告</a><a href="#exports-panel">回放与下载</a></div>
+<div class="jump"><a href="#report-panel">查看动作报告</a><a href="#exports-panel">回放与下载</a><button type="button" id="share-quick" aria-haspopup="dialog">分享视频</button></div>
 </section>
 <section class="report" id="report-panel" aria-labelledby="focus">
 <div id="who"></div>
@@ -103,7 +115,10 @@
 <h3>分段回看</h3><div id="chapters"></div>
 
 <a id="save" class="btn dark"><svg><use href="#download"/></svg><span>下载视频</span></a>
-<div class="again"><button id="share" class="quiet" hidden>保存或分享</button></div>
+<div class="again share-pair">
+<button id="share" type="button" aria-label="保存或分享视频到微信" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#film"/></svg>分享视频</button>
+<button id="share-page" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#chats"/></svg>分享网页</button>
+</div>
 <small id="storage-tip">离开网页前请保存，网站不会保留成片。</small></aside>
 </div></section>
 <p id="error" role="alert" hidden></p>
@@ -127,6 +142,30 @@
 <small id="pay-ref" hidden></small>
 <small id="pay-terms">免登录购买，由一人付和支付宝处理支付。成片在此浏览器暂存 7 天，解锁后请及时下载。换浏览器、清除数据或退出无痕模式可能丢失购买凭据和视频。</small>
 </dialog>
+<dialog id="share-sheet" aria-labelledby="share-title" aria-describedby="share-help">
+ <div class="share-top"><h2 id="share-title">分享拍序网页</h2><form method="dialog"><button aria-label="关闭分享" type="submit">×</button></form></div>
+ <div class="share-targets" role="group" aria-label="分享给谁">
+  <button type="button" id="to-chat" aria-pressed="true"><svg aria-hidden="true"><use href="#chats"/></svg>微信好友</button>
+  <button type="button" id="to-moments" aria-pressed="false"><svg aria-hidden="true"><use href="#moments"/></svg>朋友圈</button>
+ </div>
+ <div id="page-preview">
+  <img id="share-poster" src="rallylens-wechat.jpg" width="1080" height="684" loading="lazy" alt="拍序网球动作分析海报，微信扫码打开拍序首页">
+  <p>好友打开的是拍序首页，不含你的报告或视频。</p>
+ </div>
+ <div id="clip-preview" hidden>
+  <svg aria-hidden="true"><use href="#film"/></svg>
+  <div><strong id="clip-label"></strong><small id="clip-file"></small></div>
+ </div>
+ <p id="share-help"></p>
+ <button class="btn dark" type="button" id="system-share" hidden><svg aria-hidden="true"><use href="#send"/></svg><span>打开系统分享</span></button>
+ <div id="link-tools">
+  <button type="button" id="copy-page">复制网页链接</button>
+  <a id="save-poster" href="rallylens-wechat.jpg" download="RallyLens.jpg">保存海报</a>
+ </div>
+ <a id="save-clip" class="btn" hidden>下载视频</a>
+ <input id="copy-manual" aria-label="拍序首页链接" readonly hidden>
+ <p id="share-status" role="status" aria-live="polite" hidden></p>
+</dialog>
 <dialog id="studio" aria-labelledby="studio-title">
 <div class="row-title"><h2 id="studio-title">动作示范</h2><form method="dialog"><button type="submit">关闭</button></form></div>
 <div id="motions" role="group" aria-label="选择教学示范">
@@ -136,9 +175,9 @@
 </dialog>
 <dialog id="modal"><div id="info"></div><form method="dialog"><button class="btn dark">知道了</button></form></dialog>
 <template id="guide-text"><h2>让全身始终留在画面里</h2><p>用固定机位横拍，站在球员持拍侧的斜前或斜后方。拍到头顶、双脚和挥拍范围，球员最好占画面高度的一半以上。</p><p>选光线充足的场地，保留一次清晰的击球和前后各一秒。发球时请拍全抛球臂和上方的球拍。建议录制 5 至 15 秒，每秒 30 帧或以上。镜像自拍视频请先翻回原方向。</p><p>尽量只拍一位球员。上传后自动选取一拍。想看特定动作时，建议只保留该动作的片段。</p></template>
-<template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点、截取动作画面和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>使用回放、下载和分享功能时，浏览器可能在本机暂存成片、动作截图和分析，7 天后再次打开网站时清理。可在首页手动移除。换浏览器或清除数据后可能无法恢复。请避免在公用设备上操作。</p><p>本站通过安全 Cookie 识别此浏览器，最长保留一年。服务器使用匿名访客编号、随机视频编号和相关订单记录核验访问权限。涉及交易时，由一人付和支付宝处理，原片和成片均不会发送给它们。</p><p>成片包含原视频画面，请先征得出镜人同意。离开页面前记得下载，使用系统分享时由你选择接收方。</p></template>
+<template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点、截取动作画面和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>使用回放、下载和分享功能时，浏览器可能在本机暂存成片、动作截图和分析，7 天后再次打开网站时清理。可在首页手动移除。换浏览器或清除数据后可能无法恢复。请避免在公用设备上操作。</p><p>本站通过安全 Cookie 识别此浏览器，最长保留一年。服务器使用匿名访客编号、随机视频编号和相关订单记录核验访问权限。涉及交易时，由一人付和支付宝处理，原片和成片均不会发送给它们。</p><p>分享网页或海报只会提供拍序首页。分享视频会把含原片画面和分析结果的成片交给你选择的应用，请先征得出镜人同意。离开页面前记得下载。</p></template>
 <template id="about-text"><h2>如何看这份分析</h2><p>每段视频自动分析一拍，支持正手、双手反拍、单手反拍、切削和发球。系统检查前景球员双腕位置、分合时机、举臂和随挥方向。多种动作混在一起时，选取先通过筛查的一拍。无法区分时会提示重传。</p>
 <p>不同击球有各自的四项观察指标，权重见报告。只计算能看清的项目，少于两项不出分。分数用于同一人、相近机位的训练复盘，不能认定球员水平。时间定位、来球、遮挡和机位都可能改变分数。</p>
 <p>骨架示范使用各类击球的教学模型，按持拍手、分析环节和练习要点显示。示范中的动作已放慢，角度和速度仅用于说明动作顺序。原片截图中的时间来自估计的触球时刻。支持的设备使用本机的 EfficientDet 检测球拍，拍子不清或设备不支持时会参考场地线。切削根据挥拍轨迹推测，抛球只观察手臂。无法直接测量拍面角度、球的旋转或抛球落点。相似动作、镜像和遮挡可能导致误判。</p><p>MediaPipe Pose 估计身体关键点和肩髋方向。备用 MoveNet 使用二维投影，角度变化太小时不评转体。单机位无法测出实际力量、球速或关节力矩。</p>
 <h3>示例素材</h3><p>查看<a href="credits.html#sharapova" target="_blank" rel="noopener">视频来源与许可</a>。首页封面为 AI 生成的示意图。</p><p><a href="engine/APACHE-LICENSE.txt">MediaPipe / EfficientDet / TensorFlow.js / MoveNet</a> · <a href="engine/MP4-LICENSE.txt">mp4-muxer</a></p></template>
-<script type="module" src="app.js?v=26"></script></body></html>
+<script type="module" src="app.js?v=27"></script></body></html>

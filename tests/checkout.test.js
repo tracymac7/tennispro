@@ -177,3 +177,24 @@ test('home and first watch omit pricing, restricted actions show the price befor
   }
   assert.deepEqual(calls,['/api/pay/config'])
 })
+
+test('unlocking from the video share entry resumes only that requested share',async t=>{
+ const calls=[]
+ t.mock.method(globalThis,'fetch',async path=>{
+  if(path.endsWith('/config'))return Response.json(live)
+  return Response.json({state:'unlocked',reference:'verified'})
+ })
+ // Exercise a previously stored result requiring a fresh server confirmation.
+ await attach({review,reference:'verified'})
+ element('pay-close').onclick()
+ await tick()
+ assertLocked()
+ assert.equal(checkout.allowed(()=>calls.push('continue')),false)
+ await tick()
+ assert.equal(element('pay-action').textContent,'继续分享视频')
+ assert.deepEqual(calls,[])
+ await element('pay-action').onclick()
+ assert.deepEqual(calls,['continue'])
+ assert.equal(checkout.allowed(),true)
+ assert.equal(element('checkout').open,false)
+})

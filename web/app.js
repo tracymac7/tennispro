@@ -1,7 +1,8 @@
 import {analyse,choose,track,clamp} from './analysis.js?v=26'
 import {setupStudio} from './lesson.js?v=26'
 import {handName,isSlice} from './strokes.js?v=26'
-import {checkout} from './payments.js?v=26'
+import {checkout} from './payments.js?v=27'
+import {setupSharing} from './sharing.js?v=27'
 import {render,lessonStart,chaptersFor} from './movie.js?v=26'
 import {showReport,clearReport} from './report.js?v=26'
 import {captureEvidence} from './evidence.js?v=26'
@@ -9,6 +10,7 @@ import {baseline,courtLines,racketScore,hasRacket,racketLocation,racketMotion} f
 import {findStroke,rankContacts,selectStroke,radius,noShot} from './auto.js?v=26'
 const $=id=>document.getElementById(id)
 const v=$('input'),out=$('output'),file=$('file')
+const sharing=setupSharing(checkout)
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 let sourceURL,resultURL,model,clock=0,running=0,demo=false,job,nullAt=0
 function screen(name){
@@ -19,11 +21,12 @@ function announce(title,percent,note){
  $('status').textContent=title;$('progress').value=percent;$('message').textContent=note
 }
 function stopResult(){
+ sharing.clear()
  clearReport()
  checkout.clear()
  out.pause();out.removeAttribute('src');out.load()
  if(resultURL)URL.revokeObjectURL(resultURL)
- resultURL=null;$('share').onclick=null;$('save').removeAttribute('href')
+ resultURL=null;$('save').removeAttribute('href')
 }
 function releaseInput(){
  v.pause();v.removeAttribute('src');v.load()
@@ -291,12 +294,9 @@ async function showResult(blob,report,hand,check,restored=null){
   b.onclick=()=>{if(!checkout.chapter())return;out.currentTime=time;out.play().catch(()=>{});out.scrollIntoView({block:'center',behavior:'smooth'})}
   $('chapters').append(b)
  }
- const files=[new File([blob],name,{type:blob.type})]
- $('share').hidden=!navigator.canShare?.({files})
- $('share').onclick=()=>checkout.allowed()&&navigator.share({files}).catch(e=>{if(e.name!=='AbortError')notice(Error('无法调用分享菜单，请点下载视频。'))})
  check()
  await checkout.attach({blob,report,hand,time:nullAt,demo},restored,download)
- check();screen('done');out.muted=true
+ check();sharing.attach(blob,download,$('result-heading').textContent);screen('done');out.muted=true
  // The full replay stays paused until the viewer chooses to use the first watch.
 
 }

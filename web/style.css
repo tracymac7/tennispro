@@ -240,3 +240,56 @@ h3{font-weight:650;font-size:1.03rem;margin-bottom:12px}aside small{text-align:c
 #done .heading h1{min-width:0}
 #done .heading .quiet{flex-shrink:0}
 @media(max-width:420px){#done .heading h1{font-size:clamp(1.16rem,5.4vw,1.42rem)}.copy p{font-size:clamp(.86rem,3.87vw,1rem)}}
+
+/* Share the public home page independently of the local movie. */
+#wechat-tip{margin:16px auto 0;max-width:46em;font-size:.93rem;line-height:1.65;color:var(--green)}
+#share-site{background:#e3f0e6;color:var(--green);border-radius:12px;padding:0 15px;font-weight:650;gap:8px;text-decoration:none}
+#share-site svg{color:#08734e;width:21px;height:21px}
+#share-site:hover,.share-pair button:hover,#link-tools>*:hover{background:#d7ecdc}
+.share-pair,.share-targets,#link-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.share-pair{margin:12px 0}
+.share-pair button,.share-targets button,#link-tools>*{display:flex;align-items:center;justify-content:center;gap:7px;min-height:46px;border-radius:12px;font-size:1rem;font-weight:650;color:var(--green);background:#eef5ef;text-decoration:none}
+.share-pair svg{width:19px}
+#share-sheet{width:min(93%,460px);padding:22px;max-height:91vh;max-height:91svh}
+.share-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}
+.share-top h2{font-size:1.34rem}
+.share-top button{width:42px;height:42px;font-size:1.55rem;color:var(--dim);border-radius:50%;background:var(--bg);line-height:1}
+.share-targets{border-radius:14px;background:#f1f5f0;padding:4px;gap:4px;margin-bottom:17px}
+.share-targets button{color:var(--dim);background:none;min-height:44px}
+.share-targets button[aria-pressed=true]{color:var(--green);background:white;box-shadow:0 1px 5px #1439241d}
+.share-targets button[aria-pressed=true] svg{color:#068551}
+#share-poster{width:100%;height:auto;display:block;border-radius:14px;border:1px solid var(--line);-webkit-touch-callout:default}
+#page-preview p{margin:9px 0 0;font-size:.875rem;line-height:1.5;text-align:center}
+#share-help{font-size:1rem;color:var(--ink);line-height:1.65;margin:15px 0 17px}
+#clip-preview{display:flex;align-items:center;gap:14px;padding:18px;background:#11382e;color:white;border-radius:14px}
+#clip-preview svg{color:var(--lime);width:30px;height:30px}
+#clip-preview small{color:#d3e9df;font-size:.875rem;margin-top:4px}
+#link-tools>*{background:white;border:1px solid #cbdcd1}
+#system-share[hidden]+#link-tools button,#save-clip{background:var(--ink);color:white;border-color:var(--ink)}
+#system-share:not([hidden]){margin-bottom:10px}
+#system-share:not([hidden])~#save-clip{background:#eef5ef;color:var(--green)}
+#share-status{margin:12px 0 0;font-size:.91rem;line-height:1.55;color:var(--green)}
+#copy-manual{width:100%;margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+@media(max-width:850px){
+ .jump{gap:clamp(8px,4vw,22px);flex-wrap:wrap;font-size:clamp(.875rem,3.8vw,.95rem)}
+ .jump a,#share-quick{padding:12px 0}
+ #share-quick{color:var(--green);font-weight:700}
+}
+@media(max-width:680px){
+ #share-site{padding:0 11px;min-height:40px;border-radius:10px}
+ nav{gap:12px}
+ #share-sheet{padding:16px}
+}
+@media(max-width:440px){
+ #share-site .wx-prefix{display:none}
+ #share-site svg{display:block;width:19px}
+ #share-site{gap:4px;padding:0 8px}
+ nav{gap:10px}
+ .bar .logo{font-size:1.17rem;gap:5px}
+ .bar .logo img{width:31px;height:31px}
+}
+@media(max-width:370px){
+ .bar .logo img,#share-site svg{display:none}
+ nav{gap:8px}
+ .share-pair button,#link-tools>*{font-size:.9rem;gap:5px}
+}
