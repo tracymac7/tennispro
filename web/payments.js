@@ -1,4 +1,4 @@
-import {strokeName} from './strokes.js?v=26'
+import {strokeName} from './strokes.js?v=28'
 // Only the opaque review ID goes over the wire. Video and pose data stay on the device.
 const $ = id=>document.getElementById(id)
 const out=$('output'), modal=$('checkout'), link=$('pay-link'), action=$('pay-action'), check=$('pay-check')

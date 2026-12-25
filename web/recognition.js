@@ -1,6 +1,6 @@
 // Pose-only proposals. x points towards the player's own hitting side, y down.
 // Values are in torso lengths. A proposal still needs court/racket evidence.
-import {center,dist,median,size,visible,angle,clamp} from './analysis.js?v=26'
+import {center,dist,median,size,visible,angle,clamp} from './analysis.js?v=28'
 const unit=x=>clamp(x,0,1)
 const mid=(a,k)=>median(a.map(v=>v[k]))
 const range=(a,lo,hi)=>a.filter(p=>p.i>=lo&&p.i<=hi)
@@ -100,8 +100,9 @@ export function variants(poses,overhead=isOverhead(poses)){
  return matches
 }
 
-// Reject the recovery from a high hit as a possible second groundstroke.
+// Reject the recovery from a high hit in the active contact window as a
+// possible groundstroke, without letting early prep or late gestures misfire.
 export function isOverhead(poses){
- return [15,16].some(w=>poses.slice(0,47).filter(p=>visible(p,w,w-2)&&
+ return [15,16].some(w=>poses.slice(16,37).filter(p=>visible(p,w,w-2)&&
   (center(p)[1]-p[w][1])>size(p)*1.18&&(center(p)[1]-p[w-2][1])>size(p)*.72&&Math.abs(center(p)[0]-p[w][0])<size(p)*.72).length>=3)
 }

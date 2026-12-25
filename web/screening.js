@@ -1,4 +1,4 @@
-import {center,dist,size,visible,InsufficientEvidence} from './analysis.js?v=26'
+import {center,dist,size,visible,InsufficientEvidence} from './analysis.js?v=28'
 
 // Look for thin painted lines on an otherwise fairly even playing surface.
 // This is supporting evidence only, never sufficient without a moving player.
@@ -89,8 +89,17 @@ export function validateStroke(poses,hand,scores,lines,kind='forehand'){
  throw new InsufficientEvidence('没有足够的网球线索。')
 }
 
+// Recognize green, blue, red clay/terracotta and warm indoor court surfaces
+// while rejecting neutral gray/white walls and generic floors.
+export function isCourtColor(r,g,b){
+ const green=g-r>9&&g-b>9
+ const blue=b-r>22&&b-g>7
+ const clay=r-b>24&&r-g>10&&g-b>4&&r>95&&r<238
+ return green||blue||clay
+}
+
 // Tight portrait crops often exclude the sideline. Look for a long,
-// narrow painted stripe on blue/green playing surface near the feet.
+// narrow painted stripe on a court surface near the feet.
 // This weaker cue needs repeated observations AND a separate swing check.
 export function baseline({data,width:w,height:h},footY){
  if(h<=w||!Number.isFinite(footY))return false
@@ -98,8 +107,7 @@ export function baseline({data,width:w,height:h},footY){
  const from=Math.max(gap,Math.floor(h*Math.max(.4,footY-.17)))
  const to=Math.min(h-gap,Math.round(h*Math.min(.92,footY+.17)))
  const lum=k=>(data[k]+2*data[k+1]+data[k+2])*.25
- const court=k=>data[k+1]-data[k]>9&&data[k+1]-data[k+2]>9||
-  data[k+2]-data[k]>22&&data[k+2]-data[k+1]>7
+ const court=k=>isCourtColor(data[k],data[k+1],data[k+2])
  for(let x=0;x<w;x+=3){
   for(let y=from;y<to;y++){
    const k=y*stride+4*x,a=k-gap*stride,b=k+gap*stride

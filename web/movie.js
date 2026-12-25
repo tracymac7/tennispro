@@ -1,8 +1,8 @@
-import {handName,strokeName} from './strokes.js?v=26'
+import {handName,strokeName} from './strokes.js?v=28'
 import {Muxer,ArrayBufferTarget} from './engine/mp4-muxer.mjs'
-import {clamp,center,visible,median} from './analysis.js?v=26'
+import {clamp,center,visible,median} from './analysis.js?v=28'
 
-import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds,orange,blue} from './skeleton.js?v=26'
+import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds,orange,blue} from './skeleton.js?v=28'
 
 export const lessonStart=35, summaryStart=lessonStart+lessonSeconds, duration=summaryStart+6, fps=24
 export function chaptersFor(report){
@@ -135,7 +135,7 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
    box(30,169,660,440,base,18);c.clip()
    c.translate(30,169);c.scale(660/900,660/900)
    drawSwing(c,top.n,hand,u,false,kind)
-   if(top.n===22&&!top.mark)rotationInset(c,u,hand,kind)
+   if(top.n===22&&!lesson.noInset)rotationInset(c,u,hand,kind)
    c.restore()
    lesson.steps.forEach(({name},j)=>{
     box(30+j*224,633,212,64,i===j?lime:base,13)
@@ -164,14 +164,26 @@ function painter(canvas,{frames,poses,report,hand,demo,stamp}){
 }
 function roundFrame(a,b,t){return Math.round(a+(b-a)*t)}
 const sleep=n=>new Promise(resolve=>setTimeout(resolve,n))
-const config={codec:'avc1.42001f',width:720,height:1080,bitrate:2600000,framerate:fps,avc:{format:'avc'},latencyMode:'realtime'}
-async function mp4(canvas,draw,progress,check){
+const encoderProfiles=[
+ {codec:'avc1.64001f',latencyMode:'quality'},
+ {codec:'avc1.4d001f',latencyMode:'quality'},
+ {codec:'avc1.42001f',latencyMode:'realtime'}
+].map(p=>({width:720,height:1080,bitrate:2600000,framerate:fps,avc:{format:'avc'},...p}))
+async function pickEncoderConfig(){
+ if(!window.VideoEncoder||!window.VideoFrame)return null
+ for(const cfg of encoderProfiles){
+  const res=await VideoEncoder.isConfigSupported(cfg).catch(()=>null)
+  if(res?.supported)return res.config||cfg
+ }
+ return null
+}
+async function mp4(canvas,draw,progress,check,cfg){
  const target=new ArrayBufferTarget()
  const mux=new Muxer({target,video:{codec:'avc',width:720,height:1080,frameRate:fps},fastStart:'in-memory'})
  let failure
  const encoder=new VideoEncoder({output:(chunk,meta)=>{try{mux.addVideoChunk(chunk,meta)}catch(e){failure=e}},error:e=>{failure=e}})
  try{
-  encoder.configure(config)
+  encoder.configure(cfg)
   for(let k=0;k<duration*fps;k++){
    check()
    if(failure)throw failure
@@ -218,8 +230,9 @@ export async function render(data,progress,check){
  const canvas=document.createElement('canvas');canvas.width=720;canvas.height=1080
  const draw=painter(canvas,data)
  try{
-  if(window.VideoEncoder&&window.VideoFrame&&(await VideoEncoder.isConfigSupported(config).catch(()=>null))?.supported){
-   try{return await mp4(canvas,draw,f=>progress(f,'MP4'),check)}catch(e){check();console.warn('MP4 fallback',e.name)}
+  const cfg=await pickEncoderConfig()
+  if(cfg){
+   try{return await mp4(canvas,draw,f=>progress(f,'MP4'),check,cfg)}catch(e){check();console.warn('MP4 fallback',e.name)}
   }
   return await record(canvas,draw,f=>progress(f,'实时录制'),check)
  }finally{canvas.width=0}

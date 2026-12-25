@@ -1,4 +1,4 @@
-import {isSlice} from './strokes.js?v=26'
+import {isSlice} from './strokes.js?v=28'
 
 // Each stroke has a separate timeline; each section changes the coaching
 // focus and the two markers that are highlighted in the renderer.
@@ -32,7 +32,36 @@ const cues={
   39:['脚下站稳，再完成抛球。','向上伸展，把重心送向前方。','双膝放松，接住重心再回位。']
  }
 }
-export function specialLesson({kind,n}){
+// Specific coaching prompts for non-forehand findings. Keeps generic cues
+// unchanged whenever lessonKey is omitted.
+const specialEmphasis={
+ high:[0,'看蓝色髋线先下沉，双膝提前弯曲蓄力。'],
+ flat:[1,'对照髋部高度，随前挥让双膝明显伸展。'],
+ early:[1,'前挥开始时膝盖仍留有余量，不要提前站直。'],
+ bobbing:[1,'切削通过时稳住蓝色髋线，避免突然站起或下坠。'],
+ late:[1,'触球前蓝色髋线先转回，橙色肩线紧跟着带拍。'],
+ small:[1,'用躯干转体带动双臂，不要只用手臂去推球。'],
+ pause:[2,'转体与送拍连贯衔接，不要在触球前停顿。'],
+ tossLow:[0,'抛球臂充分向头顶上方伸展，再顺势放球。'],
+ tossBent:[0,'抛球时保持肘部舒展上送，减少小臂甩球。'],
+ tossStiff:[1,'向上挥拍时把抛球臂主动收向胸前，带动转肩。'],
+ lowPrep:[0,'侧身准备时先把拍头和手腕抬高于来球位置。'],
+ smallDrop:[1,'让手腕从高位顺势落到来球高度，再向前切入。'],
+ noCoil:[0,'引拍时用非持拍手托住拍颈，把持拍肩充分侧转。'],
+ noExtend:[1,'放开拍颈后让持拍肩顺势向前展开手臂。'],
+ wideGrip:[1,'触球前后橙蓝两腕保持稳定握距，合力向前送。'],
+ driftGrip:[1,'挥拍中双手紧贴握把同步通过，避免中途分离。'],
+ reachLow:[1,'迎着上升高点向上挥拍，不要等球落低才触球。'],
+ elbowBent:[1,'头顶触球瞬间让持拍肘自然展开，增加击球高度。'],
+ chopDown:[2,'看黄色拍头轨迹，落到球位后沿水平向前延伸，别一味下砍。'],
+ shortExtend:[2,'切过球后继续向前送出手臂，拉长控制距离。'],
+ crowded:[1,'提前用脚步留出身侧距离，让单反拍臂自然展开。'],
+ short:[1,'在身体侧前方迎球，把肩腕舒展距离拉出来。'],
+ noSpread:[2,'拍臂向前延伸时，蓝色非持拍手向反方向展开保持平衡。'],
+ off:[2,'收拍后双脚接住重心，让上身回到支撑范围内。'],
+ tilt:[2,'落地时让双肩回到髋部上方，保持躯干平稳。']
+}
+export function specialLesson({kind,n,lessonKey}){
  const spec=cues[isSlice(kind)?'slice':kind]
  if(!spec?.[n])return null
  const serve=kind==='serve',single=kind==='single'
@@ -41,5 +70,7 @@ export function specialLesson({kind,n}){
  const legend=n===15?['双膝','髋部']:arms?(serve?['抛球臂','持拍臂']:['持拍臂','另一臂']):
   n===22?['肩线','髋线']:paired?['持拍侧','另一侧']:n===27?['持拍臂','腰侧']:['双脚','支撑线']
  const cuts=[0,serve ? .425:.405,.67],at=[serve ? .35:.315,n===15||n===22 ? .525:.625,n===39&&!single ? .93:.77]
- return {legend,noInset:arms,focus:n===39?2:1,steps:spec.names.map((name,i)=>({name,start:cuts[i],at:at[i],hint:spec[n][i]}))}
+ const [customFocus,tip]=lessonKey&&specialEmphasis[lessonKey]?specialEmphasis[lessonKey]:[]
+ const focus=customFocus??(n===39?2:1)
+ return {legend,noInset:arms||single,focus,steps:spec.names.map((name,i)=>({name,start:cuts[i],at:at[i],hint:i===focus&&tip?tip:spec[n][i]}))}
 }

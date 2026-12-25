@@ -1,9 +1,10 @@
-import {variants,isOverhead} from './recognition.js?v=26'
+import {variants,isOverhead} from './recognition.js?v=28'
 // Coarse-to-fine stroke search. All positions are relative to the moving
 // torso, in units of torso length. A high action score never affects selection.
-import {gradeStroke} from './coaching.js?v=26'
-import {InsufficientEvidence,center,clamp,dist,median,size,track,visible} from './analysis.js?v=26'
-import {swingEvidence,preflight,validateStroke} from './screening.js?v=26'
+import {gradeStroke} from './coaching.js?v=28'
+import {isSlice} from './strokes.js?v=28'
+import {InsufficientEvidence,center,clamp,dist,median,size,track,visible} from './analysis.js?v=28'
+import {swingEvidence,preflight,validateStroke} from './screening.js?v=28'
 
 export const noShot='没能确认击球类型，请换一段完整的挥拍视频。'
 const before=.501,after=.734
@@ -14,10 +15,11 @@ const validTime=(t,duration)=>t>=before&&t<=duration-after
 
 // Successive blocks overlap for motion context only. The last block includes
 // the tail even on long recordings with nothing visible in the first seconds.
-export function* blocks(duration){
- for(let start=0;start<duration-after;start+=7){
+export function* blocks(duration,startAt=0){
+ const origin=Math.max(0,startAt)
+ for(let start=origin;start<duration-after;start+=7){
   const end=Math.min(duration,start+7)
-  yield {start,end,first:Math.max(0,10*start-4),last:Math.min(Math.ceil(duration*10)-1,10*end+4)}
+  yield {start,end,first:Math.max(0,Math.floor(10*start)-4),last:Math.min(Math.ceil(duration*10)-1,Math.ceil(10*end)+4)}
  }
 }
 function wrist(p,w){
@@ -163,11 +165,59 @@ export function selectStroke(ranked,context){
  return null
 }
 
+// Re-evaluate a cached 73-frame window using user-confirmed stroke type, hand
+// and optional ±frame shift (used for manual fallback and post-report tuning).
+export function manualStroke(raw,anchor,min,duration,point,kind,hand,shift=0){
+ const offsets=[shift]
+ for(let d=1;d<=3;d++){
+  if(shift+d<=radius)offsets.push(shift+d)
+  if(shift-d>=-radius)offsets.push(shift-d)
+ }
+ for(const delta of offsets){
+  const start=radius+delta
+  if(start<0||start+49>raw.length)continue
+  const stamp=clamp(anchor+delta/30,0,duration)
+  const poses=track(raw.slice(start,start+49),point,min)
+  if(!poses[27]||poses.filter(Boolean).length<16)continue
+  try{
+   const report=gradeStroke(poses,hand,kind)
+   report.screen='manual'
+   report.automatic=false
+   return {stamp,start,poses,hand,kind,report,shift:delta}
+  }catch(e){
+   if(!(e instanceof InsufficientEvidence))throw e
+  }
+ }
+ return null
+}
+
+// When racket motion contradicts the top proposal (e.g. slice vs single/forehand),
+// try compatible nearby proposals before giving up on the candidate window.
+export function resolveMotionConflict(ranked,context,shot,motion){
+ const mismatch=s=>isSlice(s.kind)&&motion==='up'||!isSlice(s.kind)&&motion==='down'
+ if(!motion||!mismatch(shot))return shot
+ for(const alt of ranked){
+  if(alt.kind===shot.kind||Math.abs(alt.stamp-shot.stamp)>.32||mismatch(alt))continue
+  if(shot.quality-alt.quality>1.4)continue
+  try{
+   const screen=validateStroke(alt.poses,alt.hand,context.scores,context.lines,alt.kind)
+   const report=gradeStroke(alt.poses,alt.hand,alt.kind)
+   report.screen=screen
+   report.racketMotion=motion
+   return {...alt,report}
+  }catch(e){
+   if(!(e instanceof InsufficientEvidence))throw e
+  }
+ }
+ return null
+}
+
 // Scan just until a verified shot is found. Recheck other time windows on a
 // miss, but propagate decoding, model and cancellation errors unchanged.
-export async function findStroke(duration,read,probe,check){
+export async function findStroke(duration,read,probe,check,options={}){
+ const startAt=options.startAt??0
  const cache=new Map(),tried=[]
- for(const block of blocks(duration)){
+ for(const block of blocks(duration,startAt)){
   const rows=[]
   for(let i=block.first;i<=block.last;i++){
    check()
@@ -178,6 +228,7 @@ export async function findStroke(duration,read,probe,check){
   if(preflight(rows)!=='motion')continue
   const peaks=candidates(rows,duration,block)
   for(const [index,peak] of peaks.entries()){
+   if(peak.t<startAt)continue
    if(tried.some(t=>Math.abs(peak.t-t)<.18))continue
    tried.push(peak.t)
    check()

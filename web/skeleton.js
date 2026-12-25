@@ -1,5 +1,5 @@
-import {isSlice} from './strokes.js?v=26'
-import {specialLesson} from './training.js?v=26'
+import {isSlice} from './strokes.js?v=28'
+import {specialLesson} from './training.js?v=28'
 // A synthetic, right-handed teaching rig in metres (+Y up, +Z towards net).
 // Motion is intentionally retimed for reading the sequence, never used for scoring.
 export const lessonSeconds=8, contact=.625

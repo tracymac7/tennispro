@@ -1,5 +1,5 @@
-import {handName,strokeName,isSlice} from './strokes.js?v=26'
-import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds} from './skeleton.js?v=26'
+import {handName,strokeName,isSlice} from './strokes.js?v=28'
+import {drawSwing,rotationInset,lessonFor,stepAt,lessonSeconds} from './skeleton.js?v=28'
 
 const $=id=>document.getElementById(id)
 export function bindLesson(hand,kind){

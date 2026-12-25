@@ -130,7 +130,7 @@ async function operate(action,id,buyer,env,client){
   if(!r){
     await query(db,`INSERT INTO pay_reviews(review,buyer,sku,cents,purchase,redeem,units,reason,state,created,callback,quota_unit,price_version)
       VALUES(?,?,?,?,?,?,?,?,'new',?,?,?,?) ON CONFLICT(review) DO NOTHING`,
-      id,buyer,plan.sku,plan.priceFen,'buy'+uuid(),'use'+uuid(),plan.units,'拍序单条正手分析视频解锁',
+      id,buyer,plan.sku,plan.priceFen,'buy'+uuid(),'use'+uuid(),plan.units,'拍序单条网球动作分析视频解锁',
       Date.now(),HOME+'/?pay=return&review='+id,plan.unit,plan.version).run()
     r=await orderFor(db,id)
     ensure(r?.buyer===buyer,403,'owner')

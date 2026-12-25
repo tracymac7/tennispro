@@ -11,7 +11,7 @@
 <meta property="og:image" content="https://tennis.mistankite.com/rallylens-wechat.jpg">
 <meta property="og:image:width" content="1080"><meta property="og:image:height" content="684">
 <meta property="og:image:alt" content="拍序网球动作分析，扫码打开网站">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=27">
+<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css?v=28">
 </head><body>
 <svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
 <symbol id="send" viewBox="0 0 24 24"><circle cx="5" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m7.7 10.6 7.6-4.2m-7.6 7 7.6 4.2"/></symbol>
@@ -46,6 +46,13 @@
  <h2 id="recent-title">本机暂存的视频</h2><div id="recent-list"></div>
  <small>仅此浏览器可恢复。成片在本机暂存 7 天，请及时下载。</small>
 </section>
+<section id="journal" hidden aria-labelledby="journal-title">
+ <div class="row-title"><h2 id="journal-title">我的训练档案</h2><div id="journal-tabs" role="group" aria-label="按动作筛选档案"></div></div>
+ <div id="journal-stats"></div>
+ <div id="journal-chart" hidden></div>
+ <div id="journal-list"></div>
+ <small>记录仅保存在当前浏览器本机，用于跟踪同一机位多次练习的进步曲线。</small>
+</section>
 <p id="return-help" role="status" hidden>未找到这条视频，请回到原浏览器，在「本机暂存的视频」中查看进度。请勿重复操作。</p>
 <div class="features">
 <article><svg><use href="#swing"/></svg><div><h2>发力链拆解</h2><p>标出关键关节，分段回看从蓄力到随挥的动作。</p><button class="quiet" type="button" id="examples" aria-haspopup="dialog">查看五类动作示范 ↗</button></div></article>
@@ -59,24 +66,82 @@
 <h1 id="retry-title" tabindex="-1"></h1>
 <p>请拍清一位球员的双手、双脚和球拍，击球前后各留一秒。发球请从抛球前开始拍，保留头顶空间。</p>
 <button class="btn dark" id="upload-again"><svg><use href="#upload"/></svg>重新上传视频</button>
+<details id="manual-panel" hidden>
+ <summary>或者手动定位这一拍继续分析</summary>
+ <div class="manual-body">
+  <video id="manual-preview" playsinline muted preload="metadata" disablepictureinpicture></video>
+  <label class="manual-slider"><span>拖动到触球瞬间</span><strong id="manual-clock">0.00 s</strong>
+   <input id="manual-time" type="range" min="0.5" max="10" step="0.03" value="1">
+  </label>
+  <div class="manual-fields">
+   <label>动作类型
+    <select id="manual-kind">
+     <option value="forehand">正手</option>
+     <option value="double">双手反拍</option>
+     <option value="single">单手反拍</option>
+     <option value="slice">反手切削</option>
+     <option value="foreSlice">正手切削</option>
+     <option value="serve">发球</option>
+    </select>
+   </label>
+   <label>挥拍侧
+    <select id="manual-hand">
+     <option value="right">右手</option>
+     <option value="left">左手</option>
+    </select>
+   </label>
+  </div>
+  <button type="button" class="btn pop" id="manual-run">按此瞬间分析</button>
+ </div>
+</details>
 <button class="quiet reset">返回首页</button>
 </div>
 </section>
 <section id="busy" hidden aria-live="polite"><div class="loader"><img src="mark.svg" alt=""><h1 id="status">正在读取视频</h1><progress id="progress" max="100" value="0"></progress><p id="message"></p><button class="quiet" id="cancel">取消</button></div></section>
 <section id="done" hidden>
-<div class="heading"><h1 id="result-heading">动作报告</h1><button class="quiet reset">分析新视频</button></div>
+<div class="heading"><h1 id="result-heading">动作报告</h1><div class="head-tools"><button type="button" class="quiet" id="next-shot" hidden>分析下一拍</button><button class="quiet reset">分析新视频</button></div></div>
 <div class="grid result">
 <section id="review-film" aria-label="完整分析视频">
-<div class="movie"><video id="output" playsinline controls preload="auto" loop aria-label="完整分析视频"></video></div>
+<div class="view-tabs" id="view-tabs" role="tablist" hidden>
+ <button type="button" role="tab" id="tab-interactive" aria-selected="true">交互慢放 &amp; 对比</button>
+ <button type="button" role="tab" id="tab-movie" aria-selected="false">完整分析视频</button>
+</div>
+<div id="interactive-box" hidden>
+ <canvas id="interactive-stage" width="720" height="720" role="img">交互慢放与挥拍轨迹</canvas>
+ <div class="inter-bar">
+  <button type="button" id="play-toggle">暂停</button>
+  <button type="button" id="play-prev" aria-label="上一帧">-1帧</button>
+  <button type="button" id="play-next" aria-label="下一帧">+1帧</button>
+  <input type="range" id="play-range" min="0" max="48" step="1" value="0" aria-label="慢放帧进度">
+  <span id="play-clock">0.00s</span>
+  <button type="button" id="play-speed" aria-label="切换播放倍速">0.25×</button>
+ </div>
+ <div class="inter-chips">
+  <div id="play-phases" role="group" aria-label="快捷定格阶段">
+   <button type="button" aria-pressed="false">引拍</button>
+   <button type="button" aria-pressed="false">触球</button>
+   <button type="button" aria-pressed="false">随挥</button>
+  </div>
+  <div class="inter-toggles" role="group" aria-label="画面叠加层">
+   <button type="button" id="play-trail" aria-pressed="true">轨迹</button>
+   <button type="button" id="play-marks" aria-pressed="true">骨骼</button>
+   <button type="button" id="play-compare" aria-pressed="false">对比3D</button>
+  </div>
+ </div>
+</div>
+<div class="movie" id="movie-box"><video id="output" playsinline controls preload="auto" loop aria-label="完整分析视频"></video></div>
+<div id="render-bar" hidden aria-live="polite"><progress id="render-progress" max="100" value="0"></progress><small id="render-note">正在后台合成完整视频…</small></div>
 <div class="jump"><a href="#report-panel">查看动作报告</a><a href="#exports-panel">回放与下载</a><button type="button" id="share-quick" aria-haspopup="dialog">分享视频</button></div>
 </section>
 <section class="report" id="report-panel" aria-labelledby="focus">
-<div id="who"></div>
+<div class="who-bar"><div id="who"></div><details id="adjust-panel" hidden><summary>校准识别</summary><div class="adjust-form"><select id="adjust-kind" aria-label="调整动作类型"><option value="forehand">正手</option><option value="double">双手反拍</option><option value="single">单手反拍</option><option value="slice">反手切削</option><option value="foreSlice">正手切削</option><option value="serve">发球</option></select><select id="adjust-hand" aria-label="调整持拍侧"><option value="right">右手</option><option value="left">左手</option></select><select id="adjust-shift" aria-label="微调触球帧"><option value="-3">早 3 帧</option><option value="-2">早 2 帧</option><option value="-1">早 1 帧</option><option value="0" selected>当前触球帧</option><option value="1">晚 1 帧</option><option value="2">晚 2 帧</option><option value="3">晚 3 帧</option></select><button type="button" id="adjust-apply">应用</button></div></details></div>
 <p id="stroke-note" hidden></p>
+<div id="progress-banner" hidden></div>
 <div id="scorecard" hidden>
  <div class="score-ring"><span id="points"></span></div>
  <div><small id="coverage"></small><h2 id="badge"></h2><small id="stability"></small></div>
 </div>
+<div id="metrics-strip" hidden></div>
 <div class="summary-lines" id="summary-lines" hidden>
  <button id="best" type="button"><b></b><span></span></button>
  <button id="next" type="button"><b></b><span></span></button>
@@ -115,6 +180,7 @@
 <h3>分段回看</h3><div id="chapters"></div>
 
 <a id="save" class="btn dark"><svg><use href="#download"/></svg><span>下载视频</span></a>
+<button type="button" id="poster-btn" class="btn poster-btn" aria-haspopup="dialog">生成战绩海报</button>
 <div class="again share-pair">
 <button id="share" type="button" aria-label="保存或分享视频到微信" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#film"/></svg>分享视频</button>
 <button id="share-page" type="button" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#chats"/></svg>分享网页</button>
@@ -173,6 +239,19 @@
 </div>
 <div class="studio-tools"><button type="button" id="studio-hand">换左手</button><button type="button" id="slice-side" hidden>看正手切削</button></div>
 </dialog>
+<dialog id="poster-dialog" aria-labelledby="poster-title">
+<div class="share-top"><h2 id="poster-title">单拍战绩海报</h2><form method="dialog"><button aria-label="关闭战绩海报" type="submit">×</button></form></div>
+<p id="poster-status" role="status" aria-live="polite" hidden></p>
+<img id="poster-img" alt="个人网球单拍战绩海报预览">
+<div class="poster-actions">
+ <a id="poster-save" class="btn dark">保存海报图片</a>
+ <button type="button" id="poster-share" class="btn pop" hidden>系统分享图片</button>
+</div>
+</dialog>
+<dialog id="journal-modal" aria-labelledby="journal-modal-title">
+<div class="share-top"><h2 id="journal-modal-title">历史训练记录</h2><form method="dialog"><button aria-label="关闭记录" type="submit">×</button></form></div>
+<div id="journal-detail"></div>
+</dialog>
 <dialog id="modal"><div id="info"></div><form method="dialog"><button class="btn dark">知道了</button></form></dialog>
 <template id="guide-text"><h2>让全身始终留在画面里</h2><p>用固定机位横拍，站在球员持拍侧的斜前或斜后方。拍到头顶、双脚和挥拍范围，球员最好占画面高度的一半以上。</p><p>选光线充足的场地，保留一次清晰的击球和前后各一秒。发球时请拍全抛球臂和上方的球拍。建议录制 5 至 15 秒，每秒 30 帧或以上。镜像自拍视频请先翻回原方向。</p><p>尽量只拍一位球员。上传后自动选取一拍。想看特定动作时，建议只保留该动作的片段。</p></template>
 <template id="privacy-text"><h2>原片留在本机</h2><p>网站会下载识别模型和示范素材，浏览器负责读片、计算关节点、截取动作画面和生成视频。应用不向服务器发送原片、关节点或成片。</p><p>使用回放、下载和分享功能时，浏览器可能在本机暂存成片、动作截图和分析，7 天后再次打开网站时清理。可在首页手动移除。换浏览器或清除数据后可能无法恢复。请避免在公用设备上操作。</p><p>本站通过安全 Cookie 识别此浏览器，最长保留一年。服务器使用匿名访客编号、随机视频编号和相关订单记录核验访问权限。涉及交易时，由一人付和支付宝处理，原片和成片均不会发送给它们。</p><p>分享网页或海报只会提供拍序首页。分享视频会把含原片画面和分析结果的成片交给你选择的应用，请先征得出镜人同意。离开页面前记得下载。</p></template>
@@ -180,4 +259,4 @@
 <p>不同击球有各自的四项观察指标，权重见报告。只计算能看清的项目，少于两项不出分。分数用于同一人、相近机位的训练复盘，不能认定球员水平。时间定位、来球、遮挡和机位都可能改变分数。</p>
 <p>骨架示范使用各类击球的教学模型，按持拍手、分析环节和练习要点显示。示范中的动作已放慢，角度和速度仅用于说明动作顺序。原片截图中的时间来自估计的触球时刻。支持的设备使用本机的 EfficientDet 检测球拍，拍子不清或设备不支持时会参考场地线。切削根据挥拍轨迹推测，抛球只观察手臂。无法直接测量拍面角度、球的旋转或抛球落点。相似动作、镜像和遮挡可能导致误判。</p><p>MediaPipe Pose 估计身体关键点和肩髋方向。备用 MoveNet 使用二维投影，角度变化太小时不评转体。单机位无法测出实际力量、球速或关节力矩。</p>
 <h3>示例素材</h3><p>查看<a href="credits.html#sharapova" target="_blank" rel="noopener">视频来源与许可</a>。首页封面为 AI 生成的示意图。</p><p><a href="engine/APACHE-LICENSE.txt">MediaPipe / EfficientDet / TensorFlow.js / MoveNet</a> · <a href="engine/MP4-LICENSE.txt">mp4-muxer</a></p></template>
-<script type="module" src="app.js?v=27"></script></body></html>
+<script type="module" src="app.js?v=28"></script></body></html>

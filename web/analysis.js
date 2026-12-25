@@ -16,6 +16,14 @@ export function angle(a,b,c){
  const m=dist(a,b),n=dist(b,c)
  return Math.round(Math.acos(clamp((m*m+n*n-dist(a,c)**2)/(2*m*n),-1,1))*180/Math.PI)
 }
+export function angle3D(a,b,c){
+ if(![a,b,c].every(p=>p&&[3,4,5].every(k=>Number.isFinite(p[k]))))return null
+ const ux=a[3]-b[3],uy=a[4]-b[4],uz=a[5]-b[5]
+ const vx=c[3]-b[3],vy=c[4]-b[4],vz=c[5]-b[5]
+ const m=Math.hypot(ux,uy,uz),n=Math.hypot(vx,vy,vz)
+ if(m<1e-5||n<1e-5)return null
+ return Math.round(Math.acos(clamp((ux*vx+uy*vy+uz*vz)/(m*n),-1,1))*180/Math.PI)
+}
 // Follow the same athlete outward from the estimated contact, in both directions.
 export function track(frames,point,min){
  const a=Array(frames.length).fill(null)
@@ -121,9 +129,85 @@ export function rotation(ps){
  const label=delayed?'主要转肩出现在触球之后':quiet?'前挥时髋肩变化偏小':stall?'转肩与前挥衔接偏弱':'前挥时髋肩顺势展开'
  const measure=depth?'引拍到触球，肩线估计转了 '+round(sc)+'°，髋线约 '+round(hc)+'°':
   '肩线投影变幅约为躯干长的 '+round(sc)+'%，髋线约 '+round(hc/1.55)+'%'
- return {lessonKey:delayed?'late':quiet?'small':stall?'pause':null,points:delayed||quiet||stall?Math.min(74,points):points,frames:[a.i,b.i],measure,label,depth,
+ // Estimate kinematic hip-to-shoulder lead and peak separation angle (X-Factor).
+ let hipLeadMs=null,xFactor=null
+ const swingRows=rows.filter(r=>r.i>=14&&r.i<=33)
+ if(swingRows.length>=6){
+  const vel=(k)=>{
+   let bestI=null,bestV=0
+   for(let idx=1;idx<swingRows.length-1;idx++){
+    const dt=swingRows[idx+1].i-swingRows[idx-1].i
+    if(dt<=0||dt>4)continue
+    const dv=Math.abs(dif(swingRows[idx+1].v[k],swingRows[idx-1].v[k]))/dt
+    if(dv>bestV){bestV=dv;bestI=swingRows[idx].i}
+   }
+   return bestV>(depth?1.2:.9)?bestI:null
+  }
+  const sPeak=vel(0),hPeak=vel(1)
+  if(sPeak!=null&&hPeak!=null)hipLeadMs=round((sPeak-hPeak)*1000/30)
+  if(depth){
+   const seps=swingRows.map(r=>Math.abs(dif(r.v[0],r.v[1])))
+   if(seps.length)xFactor=round(Math.max(...seps))
+  }
+ }
+ return {lessonKey:delayed?'late':quiet?'small':stall?'pause':null,points:delayed||quiet||stall?Math.min(74,points):points,frames:[a.i,b.i],measure,label,depth,hipLeadMs,xFactor,
   effect:delayed?'球快到拍面时，转肩还没跟上，手臂容易先去够球。':quiet?'前挥中躯干参与的迹象较少，留给手臂加速的时间更短。':stall?'触球前最后一段的转体和挥拍没有明显同步。':'从引拍到触球，腰带和肩线都在向击球方向转动。',
   tip:delayed?'来球落地前先侧身，前挥时让胸口随腰带一起转向来球。':quiet?'引拍时用非持拍手带肩转身，再让腰带带着胸口转回。':stall?'引拍后别停住胸口，让转身和挥拍连成一个动作。':'保留侧身准备，让转身自然带动手臂向前。'}
+}
+export function computeMetrics(ps,hand,kind='forehand',length=null,turn=null){
+ const len=length??median(ps.filter(Boolean).map(size))
+ if(!Number.isFinite(len)||len<=0)return []
+ const items=[],w=hand==='right'?16:15,slice=kind==='slice'||kind==='foreSlice'
+ // 1. Kinematic sequence (hip-before-shoulder timing + X-Factor separation)
+ const rot=turn??(kind==='forehand'||kind==='double'?rotation(ps):null)
+ if(rot&&rot.hipLeadMs!=null){
+  const lead=rot.hipLeadMs
+  const tone=lead>=15&&lead<=180?'good':lead>-20?'neutral':'warn'
+  const value=lead>=15?'髋先于肩 +'+lead+'ms':lead>-20?'髋肩同步':'肩先于髋 '+lead+'ms'
+  const detail=rot.xFactor!=null?'峰值髋肩分离约 '+rot.xFactor+'°':rot.depth?'三维转体时序估算':'画面投影时序估算'
+  items.push({key:'kinetic',label:'动力链时序',value,detail,tone,leadMs:lead,xFactor:rot.xFactor})
+ }
+ // 2. Contact-window head stability (nose displacement relative to torso center)
+ const headRows=windowRows(ps,[0,11,12,23,24],21,32,p=>[(p[0][0]-center(p)[0])/len,(p[0][1]-center(p)[1])/len])
+ if(headRows.length>=5){
+  const mx=median(headRows.map(r=>r.v[0])),my=median(headRows.map(r=>r.v[1]))
+  const drifts=headRows.map(r=>Math.hypot(r.v[0]-mx,r.v[1]-my)).sort((a,b)=>a-b)
+  const p85=drifts[Math.min(drifts.length-1,Math.floor(drifts.length*.85))]
+  const driftPct=round(p85*100)
+  const tone=driftPct<=11?'good':driftPct<=20?'neutral':'warn'
+  items.push({key:'head',label:'触球头稳',value:driftPct<=11?'稳健 · '+driftPct+'%':'偏移 '+driftPct+'%',
+   detail:driftPct<=11?'触球期头部稳定，盯球集中':driftPct<=20?'触球前后头部略有晃动':'留意触球前是否提前抬头',tone,driftPct})
+ }
+ // 3. Wrist swing path elevation & pre-contact peak speed
+ const wristRows=windowRows(ps,[w,11,12,23,24],17,32,p=>[(p[w][0]-center(p)[0])/len,(p[w][1]-center(p)[1])/len])
+ const pre=wristRows.filter(r=>r.i>=18&&r.i<=26),hit=wristRows.filter(r=>r.i>=26&&r.i<=31)
+ if(pre.length>=2&&hit.length>=2){
+  const start=slice?pre.reduce((m,r)=>r.v[1]<m.v[1]?r:m):pre.reduce((m,r)=>r.v[1]>m.v[1]?r:m)
+  const end=hit.at(-1)
+  const dx=Math.abs(end.v[0]-start.v[0]),dy=start.v[1]-end.v[1]
+  if(Math.hypot(dx,dy)>.18){
+   const deg=round(Math.atan2(dy,Math.max(.08,dx))*180/Math.PI)
+   let peakSpeed=0
+   for(let idx=1;idx<wristRows.length;idx++){
+    const dt=(wristRows[idx].i-wristRows[idx-1].i)/30
+    if(dt<=0||dt>.11)continue
+    const spd=Math.hypot(wristRows[idx].v[0]-wristRows[idx-1].v[0],wristRows[idx].v[1]-wristRows[idx-1].v[1])/dt
+    if(spd>peakSpeed)peakSpeed=spd
+   }
+   const tone=kind==='serve'?(deg>=28?'good':'neutral'):slice?(deg<=-4&&deg>=-38?'good':'warn'):(deg>=10?'good':deg>=-5?'neutral':'warn')
+   const label=kind==='serve'?'挥拍上扬角':slice?'切入轨迹角':'挥拍仰角'
+   const detail=kind==='serve'?'向上挥拍加速':slice?(deg<-38?'轨迹偏陡，注意向前延伸':deg>5?'手腕偏上扬，不像下切':'从高到平切过球区'):(deg>=10?'呈由低到高上旋轨迹':'挥拍较平，可增加由低到高')
+   items.push({key:'path',label,value:(deg>=0?'+':'')+deg+'°',detail,tone,deg,peakSpeed:Number(peakSpeed.toFixed(1))})
+  }
+ }
+ // 4. 3D world-space contact elbow & knee check (perspective-robust reference)
+ const armIds=[w-4,w-2,w]
+ const elbows3d=windowRows(ps,armIds,25,29,p=>[angle3D(p[armIds[0]],p[armIds[1]],p[armIds[2]])])
+ if(elbows3d.length>=2){
+  const deg3d=round(median(elbows3d.map(r=>r.v[0])))
+  items.push({key:'elbow3d',label:'3D 触球肘角',value:deg3d+'°',detail:'基于空间三维关键点校正视角',tone:'neutral',deg3d})
+ }
+ return items
 }
 function evaluate(ps,hand){
  if(!ps[27]||ps.filter(Boolean).length<24)throw new InsufficientEvidence('没有稳定跟踪到球员。')
@@ -203,9 +287,9 @@ function evaluate(ps,hand){
    tip:low?'收拍时让另一只手迎向拍颈，接着把拍子带回身前。':off||tilting?'收拍后用一小步接住重心，保持上身稳定再回中。':'延续这次落脚节奏，收拍后让双手回到身前。'},
    '打 6 个交替落点的慢球，每次收拍后接一步回位。','看落脚后是否能直接迈向下一球。')
  }else add(support)
- return summarize(sections,length,!!turn?.depth,[25,35,20,20],'forehand')
+ return summarize(sections,length,!!turn?.depth,[25,35,20,20],'forehand',computeMetrics(ps,hand,'forehand',length,turn))
 }
-export function summarize(sections,length,depth,weights,kind){
+export function summarize(sections,length,depth,weights,kind,metrics=[]){
  const rated=sections.filter(s=>s.score!==null).sort((a,b)=>b.score-a.score)
  const valid=rated.length
  if(valid<2)throw new InsufficientEvidence('有效环节不足两项，无法评分。请选一段能看清肩髋、持拍手和双脚的击球。')
@@ -216,7 +300,7 @@ export function summarize(sections,length,depth,weights,kind){
  const strength=rated[0],top=rated.at(-1)
  const highlight=strength.rank===1?strength.issue:strength.title+' · '+strength.score+' 分'
  const badge=strength.score>=80?strength.badge+'出色':strength.score>=65?strength.badge+'初见成效':'先打好动作基础'
- return {version:2,score,valid,badge,highlight,strength,top,sections,length,depth,kind}
+ return {version:2,score,valid,badge,highlight,strength,top,sections,length,depth,kind,metrics}
 }
 
 // Re-use the measured track for sensitivity checks, never duplicate edge
